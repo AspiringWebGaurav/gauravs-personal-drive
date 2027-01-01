@@ -91,7 +91,16 @@ const nextConfig = {
       ...(!isDevMode
         ? [
             {
-              source: '/:path*\\.(ico|png|jpg|jpeg|svg|webp|woff|woff2|ttf|eot|css|js)',
+              source: '/(favicon\\.ico|icon\\.svg|apple-touch-icon\\.png|icon-.*\\.png)',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=86400, must-revalidate'
+                }
+              ]
+            },
+            {
+              source: '/:path*\\.(woff|woff2|ttf|eot|css|js)',
               headers: [
                 {
                   key: 'Cache-Control',
