@@ -10,7 +10,10 @@ import { FileTableView } from "./FileTableView";
 import { FilePreviewModal } from "./FilePreviewModal";
 import { motion } from "framer-motion";
 import { ActionDataBar } from "./ActionDataBar";
+import { ConsolePagination } from "@/components/gpd-ui/ConsolePagination";
 import { CheckCircle2, Square } from "lucide-react";
+
+const MOBILE_PAGE_SIZE = 6;
 
 interface FileData {
   id: string;
@@ -46,10 +49,10 @@ interface FileListProps {
   onRefresh?: () => void;
 }
 
-// Grid Configuration
-const GAP = 16;
-const CELL_HEIGHT = 300;
-const MIN_COL_WIDTH = 220;
+// Grid Configuration — crisp GPN-style compact density
+const GAP = 12;
+const CELL_HEIGHT = 176;
+const MIN_COL_WIDTH = 200;
 
 // Cell component defined outside to prevent re-creation
 const Cell = memo(({ columnIndex, rowIndex, style, items, columnCount, onFolderOpen, currentFolder, selectedIds, toggleSelection, onRefresh, onOpenPreview }: any) => {
@@ -135,6 +138,14 @@ export const FileList = memo(function FileList({
   // ── Multi-select state ──────────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
+  const [mobilePage, setMobilePage] = useState(1);
+
+  // Reset mobile page to 1 whenever user navigates into a different folder
+  useEffect(() => {
+    setMobilePage(1);
+    setSelectedIds(new Set());
+    setLastSelectedId(null);
+  }, [currentFolder?.id]);
 
   // Combine items: Folders first, then Files
   const allItems = [
@@ -285,17 +296,25 @@ export const FileList = memo(function FileList({
           onClearSelection={clearSelection}
           selectedItems={getSelectedItems()}
           onRefresh={handleRefresh}
+          onOpenFolder={onFolderOpen}
         />
       </motion.div>
     );
   }
 
   // ── Grid view ──────────────────────────────────────────────────────
+  const mobileTotalPages = Math.max(1, Math.ceil(allItems.length / MOBILE_PAGE_SIZE));
+  const safeMobilePage = Math.min(mobilePage, mobileTotalPages);
+  const mobileItems = allItems.slice(
+    (safeMobilePage - 1) * MOBILE_PAGE_SIZE,
+    safeMobilePage * MOBILE_PAGE_SIZE
+  );
+
   return (
-    <>
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       {/* Select All Bar */}
       {fileItems.length > 0 && (
-        <div className="flex items-center gap-3 px-4 py-2 mb-1">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-3 py-2 sm:px-4">
           <button
             onClick={() => isAllSelected ? clearSelection() : selectAll()}
             className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -329,17 +348,75 @@ export const FileList = memo(function FileList({
         </div>
       )}
 
-      <div className="h-full w-full" onClick={(e) => {
-        if (e.target === e.currentTarget) clearSelection();
-      }}>
+      {/* Mobile: One-view paginated grid (zero outer page scroll, smooth momentum scroll) */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3 no-scrollbar"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2">
+            {mobileItems.map((item: any) => {
+              const isFolder = item.type === 'folder';
+              const isSelected = selectedIds?.has(item.id);
+              const selectionMode = selectedIds && selectedIds.size > 0;
+              const FileCardAny = FileCard as any;
+              const FolderCardAny = FolderCard as any;
+              return (
+                <div key={item.id} className="h-[156px] w-full">
+                  {isFolder ? (
+                    <FolderCardAny
+                      folder={item as FolderData}
+                      onOpen={onFolderOpen}
+                      isSelected={isSelected}
+                      onSelect={(e: any) => {
+                        const multiSelect = e?.ctrlKey || e?.metaKey;
+                        const rangeSelect = e?.shiftKey;
+                        toggleSelection(item.id, multiSelect, rangeSelect);
+                      }}
+                      selectionMode={selectionMode}
+                    />
+                  ) : (
+                    <FileCardAny
+                      file={item as FileData}
+                      currentFolder={currentFolder}
+                      isSelected={isSelected}
+                      onSelect={(e: any) => {
+                        const multiSelect = e?.ctrlKey || e?.metaKey;
+                        const rangeSelect = e?.shiftKey;
+                        toggleSelection(item.id, multiSelect, rangeSelect);
+                      }}
+                      selectionMode={selectionMode}
+                      onDeleteSuccess={handleRefresh}
+                      onOpenPreview={openPreview}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <ConsolePagination
+          page={safeMobilePage}
+          totalPages={mobileTotalPages}
+          onPageChange={setMobilePage}
+          totalItems={allItems.length}
+          label="items"
+        />
+      </div>
+
+      {/* Desktop / Tablet: Clean full-height virtualized grid with zero top clipping */}
+      <div
+        className="hidden min-h-0 flex-1 w-full overflow-hidden md:block"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) clearSelection();
+        }}
+      >
         <AutoSizer
           renderProp={({ height, width }: { height: number | undefined; width: number | undefined }) => {
             if (!height || !width || isNaN(height) || isNaN(width)) return null;
 
-            const isMobile = width < 640;
-            const effectiveMinColWidth = isMobile ? 160 : MIN_COL_WIDTH;
-            const columnCount = Math.max(1, Math.floor((width + GAP) / (effectiveMinColWidth + GAP)));
-            const columnWidth = (width - GAP) / columnCount;
+            const columnCount = Math.max(1, Math.floor((width + GAP) / (MIN_COL_WIDTH + GAP)));
+            const columnWidth = Math.floor((width - GAP) / columnCount);
             const rowCount = Math.ceil(allItems.length / columnCount);
 
             const onCellsRendered = ({ rowStopIndex }: any) => {
@@ -351,12 +428,12 @@ export const FileList = memo(function FileList({
             };
 
             return (
-              <div style={{ height, width }}>
+              <div style={{ height, width }} className="overflow-x-hidden">
                 {/* @ts-ignore */}
                 <Grid
                   columnCount={columnCount}
                   columnWidth={columnWidth}
-                  style={{ height, width }}
+                  style={{ height, width, overflowX: 'hidden', paddingBottom: GAP }}
                   rowCount={rowCount}
                   rowHeight={CELL_HEIGHT}
                   cellComponent={Cell as any}
@@ -375,6 +452,7 @@ export const FileList = memo(function FileList({
         onClearSelection={clearSelection}
         selectedItems={getSelectedItems()}
         onRefresh={handleRefresh}
+        onOpenFolder={onFolderOpen}
       />
 
       {/* Shared preview modal for grid view — enables prev/next across all files */}
@@ -396,6 +474,6 @@ export const FileList = memo(function FileList({
           }
         } : undefined}
       />
-    </>
+    </div>
   );
 });

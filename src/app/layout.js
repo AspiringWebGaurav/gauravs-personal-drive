@@ -1,14 +1,27 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./gpd-console.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { BurnControlProvider } from "@/components/providers/BurnControlProvider";
 import { NotificationProvider } from "@/components/providers/NotificationProvider";
 import { PWAProvider } from "@/components/providers/PWAProvider";
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import { getAppUrl } from "@/lib/utils";
-
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+import {
+  AUTHOR_NAME,
+  AUTHOR_URL,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_PATH,
+  OG_IMAGE_WIDTH,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_LOCALE,
+  SITE_NAME,
+  SITE_TITLE_DEFAULT,
+  SITE_TITLE_TEMPLATE,
+  SITE_URL,
+} from "@/constants/seo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -20,17 +33,24 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
 export const metadata = {
-  metadataBase: new URL(getAppUrl()),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Gaurav's Personal Drive",
-    template: "%s | Gaurav's Personal Drive"
+    default: SITE_TITLE_DEFAULT,
+    template: SITE_TITLE_TEMPLATE,
   },
-  description: "Secure personal drive and file manager by Gaurav — fast uploads, private links, and anywhere access.",
-  keywords: ["personal drive", "cloud storage", "file manager", "uploads", "private links", "Gaurav"],
-  authors: [{ name: "Gaurav" }],
-  creator: "Gaurav",
-  publisher: "Gaurav",
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  authors: [{ name: AUTHOR_NAME, url: AUTHOR_URL }],
+  creator: AUTHOR_NAME,
+  publisher: AUTHOR_NAME,
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -46,45 +66,36 @@ export const metadata = {
     googleBot: {
       index: true,
       follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
     },
   },
   icons: {
-    shortcut: "/icon-32x32.png",
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
     apple: "/apple-touch-icon.png",
-    other: [
-      {
-        rel: "icon",
-        type: "image/png",
-        sizes: "16x16",
-        url: "/icon-16x16.png",
-      },
-      {
-        rel: "icon",
-        type: "image/png",
-        sizes: "32x32",
-        url: "/icon-32x32.png",
-      },
-    ],
   },
   openGraph: {
     type: "website",
-    siteName: "Gaurav's Personal Drive",
-    title: "Gaurav's Personal Drive",
-    description: "Secure personal drive and file manager by Gaurav.",
+    locale: SITE_LOCALE,
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
     images: [
       {
-        url: "/icon-512x512.png",
-        width: 512,
-        height: 512,
-        alt: "Gaurav's Personal Drive",
+        url: OG_IMAGE_PATH,
+        width: OG_IMAGE_WIDTH,
+        height: OG_IMAGE_HEIGHT,
+        alt: SITE_NAME,
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Gaurav's Personal Drive",
-    description: "Secure personal drive and file manager by Gaurav.",
-    images: ["/icon-512x512.png"],
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE_PATH],
   },
 };
 
@@ -94,14 +105,57 @@ export const viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#0fb9b1",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c0c0d" },
+  ],
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                var theme = localStorage.getItem('app-theme');
+                if (theme === 'dark') {
+                  document.documentElement.dataset.theme = 'dark';
+                  document.documentElement.classList.add('dark');
+                } else if (theme === 'light') {
+                  document.documentElement.dataset.theme = 'light';
+                  document.documentElement.classList.remove('dark');
+                } else if (theme === 'paper') {
+                  document.documentElement.dataset.theme = 'paper';
+                  document.documentElement.classList.remove('dark');
+                } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                  document.documentElement.dataset.theme = 'dark';
+                  document.documentElement.classList.add('dark');
+                } else {
+                  document.documentElement.dataset.theme = 'paper';
+                  document.documentElement.classList.remove('dark');
+                }
+              } catch (_) {}
+
+              try {
+                var path = window.location.pathname;
+                var otpPending = !!localStorage.getItem('gpd_otp_pending');
+                var hasAuthHint = !otpPending && localStorage.getItem('gpd_auth_hint') === '1';
+                document.documentElement.dataset.authHint = hasAuthHint ? '1' : '0';
+                document.documentElement.dataset.otpPending = otpPending ? '1' : '0';
+                if (path === '/' && hasAuthHint) {
+                  window.location.replace('/dashboard');
+                } else if ((path.startsWith('/dashboard') || path.startsWith('/settings')) && !hasAuthHint) {
+                  window.location.replace(otpPending ? '/login' : '/');
+                }
+              } catch (_) {}
+            `,
+          }}
+        />
+      </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${jetbrainsMono.variable} font-sans antialiased`}
       >
         <ThemeProvider
           attribute="class"
@@ -114,25 +168,22 @@ export default function RootLayout({ children }) {
               <AuthProvider>
                 <BurnControlProvider>
                   <div className="relative flex min-h-screen flex-col">
-                    <main className="flex-1">
-                      {children}
-                    </main>
+                    <main className="flex-1">{children}</main>
                   </div>
+                  <ToastContainer
+                    position="bottom-right"
+                    autoClose={3500}
+                    hideProgressBar={false}
+                    newestOnTop
+                    closeOnClick
+                    pauseOnFocusLoss
+                    draggable
+                    pauseOnHover
+                    theme="colored"
+                  />
                 </BurnControlProvider>
               </AuthProvider>
             </PWAProvider>
-            <ToastContainer
-              position="top-right"
-              autoClose={2000}
-              hideProgressBar={false}
-              newestOnTop={false}
-              closeOnClick
-              rtl={false}
-              pauseOnFocusLoss
-              draggable
-              pauseOnHover={false}
-              theme="colored"
-            />
           </NotificationProvider>
         </ThemeProvider>
       </body>

@@ -69,6 +69,7 @@ export const FileCard = React.memo(function FileCard({
 }) {
   const [isLoading, setIsLoading] = useState(false)
   const [isImageLoading, setIsImageLoading] = useState(true)
+  const [imageError, setImageError] = useState(false)
   const [showRenameDialog, setShowRenameDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const { showSuccess, showError } = useNotification()
@@ -137,152 +138,152 @@ export const FileCard = React.memo(function FileCard({
 
   // ── File preview thumbnail ─────────────────────────────────────────
   const getFilePreview = (file) => {
-    if (file.contentType?.startsWith('image/') && file.downloadURL) {
+    if (file.contentType?.startsWith('image/') && file.downloadURL && !imageError) {
       return (
-        <div className="w-full aspect-[4/3] bg-secondary/50 rounded-xl mb-3 overflow-hidden relative group-hover:shadow-inner">
+        <div className="relative h-full min-h-[72px] w-full overflow-hidden rounded-lg bg-[var(--surface-muted)]">
           {isImageLoading && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-secondary/20 rounded-xl backdrop-blur-[2px]">
-              <Loader2 className="w-8 h-8 animate-spin text-primary/60" />
-            </div>
+            <div className="absolute inset-0 z-10 animate-pulse bg-[var(--surface-muted)]" />
           )}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: isImageLoading ? 0 : 1 }}
-            transition={{ duration: 0.5 }}
-            whileHover={{ scale: 1.1, transition: { duration: 0.4 } }}
-            className="w-full h-full relative z-10"
-          >
-            <Image
-              src={file.downloadURL}
-              alt={file.filename}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 20vw"
-              loading="lazy"
-              onLoad={() => setIsImageLoading(false)}
-            />
-          </motion.div>
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300 pointer-events-none" />
+          <Image
+            src={file.downloadURL}
+            alt={file.filename}
+            fill
+            unoptimized
+            decoding="async"
+            className={`object-cover transition-opacity duration-200 ${
+              isImageLoading ? 'opacity-0' : 'opacity-100'
+            }`}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            loading="lazy"
+            onLoad={() => setIsImageLoading(false)}
+            onError={() => {
+              setIsImageLoading(false)
+              setImageError(true)
+            }}
+          />
         </div>
       )
     }
 
     return (
-      <div className="flex items-center justify-center w-full aspect-[4/3] bg-muted/20 rounded-xl mb-3 group-hover:bg-primary/5 transition-colors duration-300">
-        <motion.div
-          whileHover={{ scale: 1.1, rotate: [0, -5, 5, 0] }}
-          transition={{ duration: 0.3 }}
-        >
-          {getFileIcon(file.contentType || '')}
-        </motion.div>
+      <div className="flex h-full min-h-[72px] w-full items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--fg-subtle)]">
+        {getFileIcon(file.contentType || '')}
       </div>
     )
   }
 
   return (
     <>
-      <motion.div
-        layout
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        whileHover={{ y: -4, transition: { duration: 0.2 } }}
-        whileTap={{ scale: 0.97 }}
-        transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-        className={`h-full relative group ${isSelected ? 'ring-2 ring-primary rounded-xl' : ''}`}
+      <div
+        className="gpd-item-card group relative h-full transition-transform duration-100 active:scale-[0.985]"
         {...handlers}
       >
-        <Card className={`group h-full flex flex-col justify-between border-0 bg-white/40 dark:bg-black/20 backdrop-blur-md shadow-sm hover:shadow-xl dark:shadow-black/40 ring-1 ring-black/5 dark:ring-white/10 overflow-hidden cursor-pointer select-none transition-all ${isSelected ? 'bg-primary/10 dark:bg-primary/15' : ''}`}>
-          <div className="flex-1 p-4 pb-2 relative">
-
-            {/* Selection Checkbox — visible on hover, selected, or selection mode */}
-            <div className={`absolute top-1 left-1 z-20 transition-all duration-200 ${showCheckbox ? 'opacity-100 scale-100' : 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 md:opacity-0 md:group-hover:opacity-100'}`}>
+        <div
+          className={`group flex h-full flex-col justify-between overflow-hidden rounded-xl border transition-colors cursor-pointer select-none ${
+            isSelected
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+              : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+          }`}
+        >
+          <div className="relative flex flex-1 flex-col p-3 pb-2 min-h-0">
+            {/* Selection Checkbox — shown strictly when selection mode is enabled */}
+            {showCheckbox ? (
               <button
-                className={`w-8 h-8 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border-2 transition-all duration-150
-                  ${isSelected
-                    ? 'bg-primary border-primary shadow-lg shadow-primary/30'
-                    : 'bg-white/80 dark:bg-black/50 border-gray-400 dark:border-gray-500 hover:border-primary'
-                  }`}
+                type="button"
                 onClick={handleCheckboxClick}
                 aria-label={isSelected ? 'Deselect' : 'Select'}
+                className={`absolute top-2 left-2 z-20 flex h-5 w-5 items-center justify-center rounded border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'border-[var(--border-strong)] bg-[var(--surface-elevated)]'
+                }`}
               >
-                {isSelected && <CheckCircle2 className="w-5 h-5 text-white" />}
+                {isSelected ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
               </button>
+            ) : null}
+
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {getFilePreview(file)}
             </div>
 
-            {getFilePreview(file)}
-            <div className="space-y-1">
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-semibold text-sm truncate flex-1 leading-snug text-foreground/90" title={file.filename}>
+            <div className="mt-2 flex items-end justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h3
+                  className="truncate text-[13px] font-semibold leading-snug text-[var(--fg)]"
+                  title={file.filename}
+                >
                   {file.filename}
                 </h3>
+                <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-subtle)]">
+                  <span>{formatFileSize(file.size)}</span>
+                  <span className="opacity-40">·</span>
+                  <span className="truncate">
+                    {file.createdAt && formatDistanceToNow(file.createdAt.toDate(), { addSuffix: true })}
+                  </span>
+                </div>
               </div>
-              <div className="text-xs text-muted-foreground flex items-center justify-between">
-                <span>{formatFileSize(file.size)}</span>
-                <span className="opacity-60 text-[10px]">
-                  {file.createdAt && formatDistanceToNow(file.createdAt.toDate(), { addSuffix: true })}
-                </span>
-              </div>
-            </div>
-          </div>
 
-          <div className="p-2 pt-0 flex justify-end">
-            <div className="md:block hidden">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100 data-[state=open]:opacity-100 text-muted-foreground"
+              <div className="hidden shrink-0 md:block">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="More actions"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-subtle)] opacity-0 transition-all hover:bg-[var(--surface-muted)] hover:text-[var(--fg)] group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100 cursor-pointer"
+                      disabled={isLoading}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {isLoading || isDl ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    className="z-[100] w-44 rounded-xl border border-zinc-200/90 bg-white p-1.5 text-zinc-900 shadow-xl dark:border-zinc-800 dark:bg-[#18181b] dark:text-zinc-100"
+                  >
+                    <DropdownMenuLabel className="px-2.5 py-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">File Actions</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openPreview() }} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                      <Eye className="h-3.5 w-3.5" /> Preview
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); window.open(file.downloadURL, '_blank', 'noopener,noreferrer') }} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                      <ExternalLink className="h-3.5 w-3.5" /> Open in New Tab
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDownload() }} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                      {isDl ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Download
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="my-1 bg-zinc-200/80 dark:bg-zinc-800" />
+                    <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRename() }} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                      <Edit3 className="h-3.5 w-3.5" /> Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="my-1 bg-zinc-200/80 dark:bg-zinc-800" />
+                    <DropdownMenuItem
+                      onClick={(e) => { e.stopPropagation(); handleDelete() }}
+                      className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs text-red-600 dark:text-red-400 focus:bg-red-50 focus:text-red-600 dark:focus:bg-red-950/30"
+                      disabled={isLoading}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+
+              <div className="block shrink-0 md:hidden">
+                <MobileActions
+                  file={file}
+                  onDelete={() => setShowDeleteDialog(true)}
+                  onRename={() => setShowRenameDialog(true)}
+                >
+                  <button
+                    type="button"
+                    aria-label="More actions"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--fg-muted)] hover:bg-[var(--surface-muted)] md:h-7 md:w-7 cursor-pointer"
                     disabled={isLoading}
                     onClick={(e) => e.stopPropagation()}
                   >
                     {isLoading || isDl ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 glass-card">
-                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground ml-2">File Actions</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openPreview() }} className="cursor-pointer gap-2">
-                    <Eye className="h-4 w-4" /> Preview
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); window.open(file.downloadURL, '_blank') }} className="cursor-pointer gap-2">
-                    <ExternalLink className="h-4 w-4" /> Open in New Tab
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDownload() }} className="cursor-pointer gap-2">
-                    {isDl ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Download
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRename() }} className="cursor-pointer gap-2">
-                    <Edit3 className="h-4 w-4" /> Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={(e) => { e.stopPropagation(); handleDelete() }}
-                    className="cursor-pointer text-red-600 dark:text-red-400 gap-2 focus:bg-red-50 dark:focus:bg-red-950/20"
-                    disabled={isLoading}
-                  >
-                    <Trash2 className="h-4 w-4" /> Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-
-            <div className="md:hidden block">
-              <MobileActions
-                file={file}
-                onDelete={() => setShowDeleteDialog(true)}
-                onRename={() => setShowRenameDialog(true)}
-              >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 text-muted-foreground"
-                  disabled={isLoading}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {isLoading || isDl ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                </Button>
-              </MobileActions>
+                  </button>
+                </MobileActions>
+              </div>
             </div>
           </div>
 
@@ -291,7 +292,7 @@ export const FileCard = React.memo(function FileCard({
             onOpenChange={setShowRenameDialog}
             item={file}
             type="file"
-            onSuccess={() => { }}
+            onSuccess={() => {}}
           />
 
           <ConfirmDialog
@@ -302,8 +303,8 @@ export const FileCard = React.memo(function FileCard({
             onConfirm={handleConfirmDelete}
             isLoading={isLoading}
           />
-        </Card>
-      </motion.div>
+        </div>
+      </div>
     </>
   )
 })

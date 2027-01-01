@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@ducanh2912/next-pwa": "^10.2.9",
@@ -40,12 +41,14 @@
     "recharts": "^3.7.0",
     "swr": "^2.4.0",
     "tailwind-merge": "^3.4.0",
+    "three": "^0.188.0",
     "typescript": "^5.9.3",
     "vaul": "^1.1.2"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.3",
     "@types/react": "19.2.14",
+    "@types/three": "^0.188.0",
     "autoprefixer": "^10.4.24",
     "eslint": "^9.39.2",
     "eslint-config-next": "^16.1.6",

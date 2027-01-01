@@ -158,7 +158,7 @@ export function FilePreviewModal({ isOpen, onClose, file, onDelete, allFiles, on
 
     const handleOpenNewTab = (e: React.MouseEvent) => {
         e.stopPropagation()
-        if (file.downloadURL) window.open(file.downloadURL, '_blank')
+        if (file.downloadURL) window.open(file.downloadURL, '_blank', 'noopener,noreferrer')
     }
 
     return (
@@ -282,7 +282,7 @@ export function FilePreviewModal({ isOpen, onClose, file, onDelete, allFiles, on
                                     src={file.downloadURL}
                                     className="w-full h-full max-w-4xl rounded-lg border border-white/10 bg-gray-900 text-white font-mono text-sm"
                                     title={file.filename}
-                                    sandbox="allow-same-origin"
+                                    sandbox=""
                                 />
                             )}
 

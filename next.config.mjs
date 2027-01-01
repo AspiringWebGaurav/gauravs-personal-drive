@@ -23,13 +23,18 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  /* eslint: {
-    // ignoreDuringBuilds: true // Re-enable for strict production checks if desired, or keep as is.
-  }, */
-  typescript: {
-    // ignoreBuildErrors: true // Removed to enforce type safety
+  reactStrictMode: true,
+  poweredByHeader: false,
+  compress: true,
+  productionBrowserSourceMaps: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "date-fns"],
+  },
+  turbopack: {
+    root: process.cwd(),
   },
   images: {
+    formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {
         protocol: 'https',
@@ -39,8 +44,8 @@ const nextConfig = {
       }
     ]
   },
-  // turbopack: {}, // Commented out to potentially fix build issues if any, or keep empty
   async headers() {
+    const isDevMode = process.env.NODE_ENV !== 'production';
     return [
       {
         source: '/(.*)',
@@ -51,11 +56,57 @@ const nextConfig = {
           },
           {
             key: 'X-Frame-Options',
-            value: 'DENY'
+            value: 'SAMEORIGIN'
           },
           {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin'
+          },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=()'
+          },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=63072000; includeSubDomains; preload'
+          },
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com",
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+              "font-src 'self' data: https://fonts.gstatic.com",
+              "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://lh3.googleusercontent.com https://storage.googleapis.com",
+              "media-src 'self' blob: https://firebasestorage.googleapis.com https://storage.googleapis.com",
+              "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://fcmregistrations.googleapis.com",
+              "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://firebasestorage.googleapis.com https://storage.googleapis.com",
+              "object-src 'none'",
+              "base-uri 'self'",
+              "frame-ancestors 'self'"
+            ].join('; ')
+          }
+        ]
+      },
+      ...(!isDevMode
+        ? [
+            {
+              source: '/:path*\\.(ico|png|jpg|jpeg|svg|webp|woff|woff2|ttf|eot|css|js)',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable'
+                }
+              ]
+            }
+          ]
+        : []),
+      {
+        source: '/(docs|terms|privacy|policies|logged-out)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
           }
         ]
       }

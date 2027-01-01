@@ -30,7 +30,10 @@ export function useDownload() {
             // Layer 1: Fetch as Blob (The "Enterprise" Default)
             try {
                 // Check if we can fetch user-friendly
-                const response = await fetch(url, { mode: 'cors' });
+                const response = await fetch(url, {
+                    mode: 'cors',
+                    signal: AbortSignal.timeout(30_000),
+                });
                 if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
                 const blob = await response.blob();
@@ -85,7 +88,7 @@ export function useDownload() {
 
             // Layer 3: New Window Fallback
             // If proxy fails, we have no choice but to open it.
-            window.open(url, '_blank');
+            window.open(url, '_blank', 'noopener,noreferrer');
             if (toastId) {
                 updateNotification(toastId, { render: `Opened ${filename} in new tab (proxy failed)`, type: 'warning', isLoading: false, autoClose: 3000 });
             }

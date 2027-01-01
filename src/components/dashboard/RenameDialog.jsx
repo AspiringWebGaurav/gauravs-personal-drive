@@ -24,16 +24,27 @@ export function RenameDialog({
   onSuccess
 }) {
   const [newName, setNewName] = useState(item?.filename || item?.name || '')
+  const [validationError, setValidationError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const { showSuccess } = useNotification()
+  const { showSuccess, showError } = useNotification()
 
   const handleRename = async () => {
-    if (!newName.trim()) {
-      showError('Name is required')
+    const trimmed = newName.trim()
+    if (!trimmed) {
+      const msg = 'Name is required'
+      setValidationError(msg)
+      showError(msg)
       return
     }
+    if (trimmed.length > 255) {
+      const msg = 'Name must be 255 characters or fewer'
+      setValidationError(msg)
+      showError(msg)
+      return
+    }
+    setValidationError('')
 
-    if (newName.trim() === (item?.filename || item?.name)) {
+    if (trimmed === (item?.filename || item?.name)) {
       onOpenChange(false)
       return
     }
@@ -42,7 +53,7 @@ export function RenameDialog({
 
     try {
       const field = type === 'file' ? 'filename' : 'name'
-      const updateData = { [field]: newName.trim() }
+      const updateData = { [field]: trimmed }
 
       if (type === 'file') {
         await firestoreService.updateFile(item.id, updateData)
@@ -50,11 +61,9 @@ export function RenameDialog({
         await firestoreService.updateFolder(item.id, updateData)
       }
 
-      // Keep toast for immediate feedback, add dialog for completion
-      showSuccess(`${type === 'file' ? 'File' : 'Folder'} renamed successfully!`)
       showSuccess(
         `${type === 'file' ? 'File' : 'Folder'} Renamed`,
-        `"${item?.filename || item?.name}" has been renamed to "${newName.trim()}"`
+        `"${item?.filename || item?.name}" has been renamed to "${trimmed}"`
       )
       onOpenChange(false)
       onSuccess?.()
@@ -88,13 +97,24 @@ export function RenameDialog({
             <Input
               id="new-name"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                setNewName(e.target.value)
+                if (validationError) setValidationError('')
+              }}
               onKeyPress={handleKeyPress}
               disabled={isLoading}
+              maxLength={255}
+              aria-invalid={Boolean(validationError)}
+              aria-describedby={validationError ? 'new-name-error' : undefined}
               className="glass-button"
               autoFocus
               selectOnFocus
             />
+            {validationError ? (
+              <p id="new-name-error" role="alert" className="text-xs text-red-500">
+                {validationError}
+              </p>
+            ) : null}
           </div>
         </div>
 

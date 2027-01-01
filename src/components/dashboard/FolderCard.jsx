@@ -157,149 +157,144 @@ export const FolderCard = React.memo(function FolderCard({
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      whileHover={{ y: -4, transition: { duration: 0.2 } }}
-      whileTap={{ scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      whileTap={{ scale: 0.985 }}
+      transition={{ duration: 0.16 }}
       className="h-full"
+    >
+      <div
+        className={`gpd-item-card group relative flex h-full flex-col justify-between overflow-hidden rounded-xl border p-3.5 transition-all duration-100 active:scale-[0.985] cursor-pointer select-none ${
+          isSelected
+            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+            : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]'
+        }`}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        {...handlers}
+        tabIndex={0}
+        role="button"
+        aria-label={`Open folder ${folder.name}`}
       >
-        <Card
-          className={`
-            group relative h-full border-0 bg-white/50 dark:bg-black/20 
-            backdrop-blur-xl shadow-sm hover:shadow-xl dark:shadow-black/40
-            transition-all duration-300 overflow-hidden ring-1 ring-black/5 dark:ring-white/10
-            cursor-pointer select-none
-            ${isSelected ? 'bg-primary/10 dark:bg-primary/15 ring-2 ring-primary' : ''}
-          `}
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          {...handlers}
-          tabIndex={0}
-          role="button"
-          aria-label={`Open folder ${folder.name}`}
-        >
-          {/* Selection Checkbox */}
-          <div className={`absolute top-2 left-2 z-20 transition-all duration-200 ${showCheckbox ? 'opacity-100 scale-100' : 'opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 md:opacity-0 md:group-hover:opacity-100'}`}>
-            <button
-              className={`w-8 h-8 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full border-2 transition-all duration-150
-                ${isSelected
-                  ? 'bg-primary border-primary shadow-lg shadow-primary/30'
-                  : 'bg-white/80 dark:bg-black/50 border-gray-400 dark:border-gray-500 hover:border-primary'
-                }`}
-              onClick={handleCheckboxClick}
-              aria-label={isSelected ? 'Deselect' : 'Select'}
-            >
-              {isSelected && <CheckCircle2 className="w-5 h-5 text-white" />}
-            </button>
-          </div>
-        {/* Decorative gradient blob */}
-        <div className="absolute -top-10 -right-10 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl group-hover:bg-blue-500/20 transition-all duration-500" />
-
-        <CardContent className="p-5 flex flex-col h-full relative z-10">
-          {/* Top Row: Icon + Menu */}
-          <div className="flex items-start justify-between mb-4">
-            <motion.div
-              className="p-3 bg-blue-50 dark:bg-blue-500/10 rounded-2xl text-blue-600 dark:text-blue-400"
-              animate={{
-                rotate: isHovered ? [0, -5, 5, 0] : 0,
-                scale: isHovered ? 1.1 : 1
-              }}
-              transition={{ duration: 0.4 }}
-            >
+        {/* Top Row: Compact Icon + Inline Checkbox + Menu */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--fg)] transition-colors group-hover:border-[var(--border-strong)]">
               {isHovered ? (
-                <FolderOpen className="w-8 h-8 fill-current" />
+                <FolderOpen className="h-4 w-4" />
               ) : (
-                <Folder className="w-8 h-8 fill-current" />
+                <Folder className="h-4 w-4" />
               )}
-            </motion.div>
-
-            {/* Desktop dropdown — hover-reveal */}
-            <div className="md:block hidden">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 -mr-2 text-muted-foreground/50 hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={(e) => e.stopPropagation()}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <MoreHorizontal className="h-4 w-4" />
-                    )}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 glass-card">
-                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground ml-2">Actions</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={handleRename} className="cursor-pointer gap-2">
-                    <Edit3 className="h-4 w-4" /> Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => { }} className="cursor-pointer gap-2">
-                    <Share2 className="h-4 w-4" /> Share
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => { }} className="cursor-pointer gap-2">
-                    <Info className="h-4 w-4" /> Details
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={handleDelete}
-                    className="cursor-pointer text-red-600 dark:text-red-400 gap-2 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/20"
-                    disabled={isLoading}
-                  >
-                    <Trash2 className="h-4 w-4" /> Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
 
-            {/* Mobile — always-visible button with bottom-sheet drawer */}
-            <div className="md:hidden block">
-              <MobileActions
-                file={{ filename: folder.name, downloadURL: '', contentType: 'folder' }}
-                onDelete={handleDelete}
-                onRename={handleRename}
+            {showCheckbox ? (
+              <button
+                type="button"
+                onClick={handleCheckboxClick}
+                aria-label={isSelected ? 'Deselect' : 'Select'}
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'border-[var(--border-strong)] bg-[var(--surface-elevated)]'
+                }`}
               >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 -mr-2 text-muted-foreground"
+                {isSelected ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
+              </button>
+            ) : null}
+          </div>
+
+          {/* Desktop dropdown */}
+          <div className="hidden md:block">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More actions"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-subtle)] opacity-0 transition-all hover:bg-[var(--surface-muted)] hover:text-[var(--fg)] group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100 cursor-pointer"
                   onClick={(e) => e.stopPropagation()}
                   disabled={isLoading}
                 >
                   {isLoading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <MoreHorizontal className="h-4 w-4" />
                   )}
-                </Button>
-              </MobileActions>
-            </div>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                sideOffset={6}
+                className="z-[100] w-44 rounded-xl border border-zinc-200/90 bg-white p-1.5 text-zinc-900 shadow-xl dark:border-zinc-800 dark:bg-[#18181b] dark:text-zinc-100"
+              >
+                <DropdownMenuLabel className="px-2.5 py-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Actions</DropdownMenuLabel>
+                <DropdownMenuItem onClick={handleRename} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                  <Edit3 className="h-3.5 w-3.5" /> Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => {}} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                  <Share2 className="h-3.5 w-3.5" /> Share
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="my-1 bg-zinc-200/80 dark:bg-zinc-800" />
+                <DropdownMenuItem onClick={() => {}} className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+                  <Info className="h-3.5 w-3.5" /> Details
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="my-1 bg-zinc-200/80 dark:bg-zinc-800" />
+                <DropdownMenuItem
+                  onClick={handleDelete}
+                  className="cursor-pointer gap-2 rounded-lg px-2.5 py-1.5 text-xs text-red-600 dark:text-red-400 focus:bg-red-50 focus:text-red-600 dark:focus:bg-red-950/30"
+                  disabled={isLoading}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          {/* Bottom Row: Name + Meta */}
-          <div className="mt-auto space-y-1">
-            <h3 className="font-semibold text-base text-foreground/90 truncate pr-4 leading-tight" title={folder.name}>
-              {folder.name}
-            </h3>
-            <div className="flex items-center text-xs text-muted-foreground font-medium">
-              <span>Folder</span>
-              <span className="mx-1.5 opacity-40">•</span>
-              <span>
-                {folder.createdAt && formatDistanceToNow(folder.createdAt.toDate(), { addSuffix: true })}
-              </span>
-            </div>
+          {/* Mobile action sheet */}
+          <div className="block md:hidden">
+            <MobileActions
+              file={{ filename: folder.name, downloadURL: '', contentType: 'folder' }}
+              onDelete={handleDelete}
+              onRename={handleRename}
+            >
+              <button
+                type="button"
+                aria-label="More actions"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[var(--fg-muted)] hover:bg-[var(--surface-muted)] md:h-7 md:w-7 cursor-pointer"
+                onClick={(e) => e.stopPropagation()}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <MoreHorizontal className="h-4 w-4" />
+                )}
+              </button>
+            </MobileActions>
           </div>
-        </CardContent>
+        </div>
+
+        {/* Bottom Row: Crisp Name + Tabular Meta */}
+        <div className="mt-auto space-y-1 pt-3">
+          <h3
+            className="truncate text-[13px] font-semibold leading-tight text-[var(--fg)]"
+            title={folder.name}
+          >
+            {folder.name}
+          </h3>
+          <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-subtle)]">
+            <span>Folder</span>
+            <span className="opacity-40">·</span>
+            <span className="truncate">
+              {folder.createdAt && formatDistanceToNow(folder.createdAt.toDate(), { addSuffix: true })}
+            </span>
+          </div>
+        </div>
 
         <RenameDialog
           open={showRenameDialog}
           onOpenChange={setShowRenameDialog}
           item={folder}
           type="folder"
-          onSuccess={() => { }}
+          onSuccess={() => {}}
         />
 
         <ConfirmDialog
@@ -313,7 +308,7 @@ export const FolderCard = React.memo(function FolderCard({
           onConfirm={deleteDialogType === 'deleteFolderWithContents' ? handleConfirmDeleteWithContents : handleConfirmDelete}
           isLoading={isLoading}
         />
-      </Card>
+      </div>
     </motion.div>
   )
 })

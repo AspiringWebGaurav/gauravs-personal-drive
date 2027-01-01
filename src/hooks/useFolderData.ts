@@ -134,18 +134,9 @@ export function useFolderData(userId: string | undefined, folderId: string | nul
         if (syncStatus === 'active') {
             setupActiveListeners();
         } else if (syncStatus === 'passive') {
-            logger.info("Switching to PASSIVE polling");
-            // Do one immediate fetch to ensure freshness upon switching (e.g. visible -> hidden -> visible)
-            // Wait - "visible -> hidden" is Active -> Passive. "Hidden -> Visible" is Passive -> Active.
-            // When we enter Active, we setup listeners, which fetches data.
-            // When we enter Passive (Hidden), we stop listeners.
-            // We should poll every 60s.
-
-            pollingIntervalRef.current = setInterval(() => {
-                logger.info("Passive Poll Triggered");
-                fetchData();
-            }, 60000);
-
+            // Hobby zero-burn: do not poll in hidden/background tabs;
+            // real-time listeners re-attach automatically when returning to active.
+            logger.info("Sync PASSIVE (listeners paused, no background polling)");
         } else {
             logger.info("Sync SUSPENDED");
         }

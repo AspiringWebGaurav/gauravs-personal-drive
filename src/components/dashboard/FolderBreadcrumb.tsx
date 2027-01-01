@@ -49,7 +49,7 @@ export function FolderBreadcrumb({
               variant="ghost"
               size="sm"
               onClick={onNavigateToParent}
-              className="h-8 px-1 font-medium hover:text-foreground flex items-center flex-shrink-0"
+              className="h-9 px-1.5 font-medium hover:text-foreground flex items-center flex-shrink-0"
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
               Back
@@ -61,7 +61,7 @@ export function FolderBreadcrumb({
             variant="ghost"
             size="sm"
             onClick={() => onNavigate(null)}
-            className={`h-8 px-1 font-medium hover:text-foreground flex items-center flex-shrink-0 ${!currentFolder ? 'text-primary' : ''
+            className={`h-9 px-1.5 font-medium hover:text-foreground flex items-center flex-shrink-0 ${!currentFolder ? 'text-primary' : ''
               }`}
           >
             <Home className="h-4 w-4" />

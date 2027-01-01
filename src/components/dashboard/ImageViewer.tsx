@@ -130,7 +130,7 @@ export function ImageViewer({
                                 </Button>
                                 <Button variant="ghost" size="icon"
                                     className="text-white/70 hover:text-white hover:bg-white/10 rounded-full"
-                                    onClick={(e: React.MouseEvent) => { e.stopPropagation(); window.open(file.downloadURL, '_blank') }}
+                                    onClick={(e: React.MouseEvent) => { e.stopPropagation(); window.open(file.downloadURL, '_blank', 'noopener,noreferrer') }}
                                     title="Open in New Tab">
                                     <ExternalLink className="h-5 w-5" />
                                 </Button>

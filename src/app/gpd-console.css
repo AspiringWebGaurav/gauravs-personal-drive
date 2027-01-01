@@ -1,0 +1,344 @@
+html[data-theme="paper"],
+html[data-theme="paper"] body {
+  background-color: #f6f4ef;
+  color: #1d1b18;
+}
+
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background-color: #f4f4f5;
+  color: #09090b;
+}
+
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background-color: #0c0c0d;
+  color: #f4f4f5;
+}
+
+[data-gpd-scope],
+[data-gpd-scope][data-theme="paper"] {
+  --bg: #f6f4ef;
+  --surface: #fbfaf7;
+  --surface-elevated: #ffffff;
+  --surface-muted: #eeebe3;
+  --border: #e1dcd1;
+  --border-strong: #cfc8b8;
+  --fg: #1d1b18;
+  --fg-muted: #666158;
+  --fg-subtle: #8b857a;
+  --accent: #1d1b18;
+  --accent-fg: #fbfaf7;
+  --accent-soft: #eae5da;
+  --ok: #1f6f4a;
+  --ok-soft: #e6f3ec;
+  --warn: #8a5a10;
+  --warn-soft: #f7eedc;
+}
+
+[data-gpd-scope][data-theme="light"],
+[data-gpd-scope] [data-theme="light"] {
+  --bg: #f4f4f5;
+  --surface: #fafafa;
+  --surface-elevated: #ffffff;
+  --surface-muted: #ececef;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --fg: #09090b;
+  --fg-muted: #52525b;
+  --fg-subtle: #71717a;
+  --accent: #09090b;
+  --accent-fg: #ffffff;
+  --accent-soft: #e4e4e7;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --warn: #a16207;
+  --warn-soft: #fef9c3;
+}
+
+[data-gpd-scope][data-theme="dark"],
+[data-gpd-scope] [data-theme="dark"] {
+  --bg: #0c0c0d;
+  --surface: #121214;
+  --surface-elevated: #18181b;
+  --surface-muted: #1e1e22;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --fg: #f4f4f5;
+  --fg-muted: #a1a1aa;
+  --fg-subtle: #71717a;
+  --accent: #f4f4f5;
+  --accent-fg: #09090b;
+  --accent-soft: #27272a;
+  --ok: #4ade80;
+  --ok-soft: #102a1b;
+  --warn: #fbbf24;
+  --warn-soft: #2a210f;
+}
+
+[data-gpd-scope] {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-feature-settings: "tnum" 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+[data-gpd-scope] button,
+[data-gpd-scope] a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Native smooth momentum scrolling on mobile touch screens */
+[data-gpd-scope] .overflow-y-auto,
+[data-gpd-scope] .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Lock scroll axis immediately on first finger contact (eliminates gesture delay) */
+[data-gpd-scope] .overflow-y-auto {
+  touch-action: pan-y;
+}
+
+[data-gpd-scope] .overflow-x-auto {
+  touch-action: pan-x;
+}
+
+/* GPU-isolated card rendering for 60/120fps mobile scroll */
+[data-gpd-scope] .gpd-item-card {
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 160px;
+  transform: translateZ(0);
+}
+
+/* Frosted glass route transition overlay — zero black flash across all 3 themes */
+.gpd-frost-overlay {
+  background-color: rgba(246, 244, 239, 0.52);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+html[data-theme="light"] .gpd-frost-overlay {
+  background-color: rgba(244, 244, 245, 0.55);
+}
+
+html[data-theme="dark"] .gpd-frost-overlay {
+  background-color: rgba(12, 12, 13, 0.52);
+}
+
+/* Prevent accidental horizontal rubber-band drift on touch viewports */
+[data-gpd-scope] {
+  overscroll-behavior-x: none;
+}
+
+@media (max-width: 639px) {
+  [data-gpd-scope] input,
+  [data-gpd-scope] textarea,
+  [data-gpd-scope] select {
+    font-size: 16px;
+  }
+}
+
+[data-gpd-scope] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+[data-gpd-scope] *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+[data-gpd-scope] *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-gpd-scope] *::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+[data-gpd-scope] .no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[data-gpd-scope] .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cosmic Backdrop Animations */
+@keyframes gd-twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.gd-star {
+  animation: gd-twinkle 4.8s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes gd-nebula-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(1.2%, -0.8%, 0) scale(1.03);
+  }
+}
+
+.gd-nebula-drift {
+  animation: gd-nebula-drift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes gd-beam-pulse {
+  0%,
+  100% {
+    opacity: 0.68;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.gd-beam-pulse {
+  animation: gd-beam-pulse 6s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes gd-dashboard-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0px);
+  }
+}
+
+.gd-dashboard-enter {
+  animation: gd-dashboard-enter 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Official GPD Animated Brand Logo — calm luxury cadence */
+@keyframes gpd-logo-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes gpd-logo-glow {
+  0%,
+  100% {
+    opacity: 0.14;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+
+@keyframes gpd-logo-spark {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.2;
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: 0.42;
+  }
+}
+
+@keyframes gpd-logo-stroke {
+  0% {
+    stroke-dasharray: 820;
+    stroke-dashoffset: 820;
+  }
+  52%,
+  88% {
+    stroke-dasharray: 820;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dasharray: 820;
+    stroke-dashoffset: 0;
+  }
+}
+
+.gpd-logo-float {
+  animation: gpd-logo-float 6.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gpd-logo-glow {
+  animation: gpd-logo-glow 5.8s ease-in-out infinite;
+}
+
+.gpd-logo-spark {
+  animation: gpd-logo-spark 4.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.gpd-logo-stroke {
+  animation: gpd-logo-stroke 5.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Silky circular reveal for Paper / Light / Dark theme switching */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Zero-flash pre-hydration auth visibility guards */
+html[data-auth-hint="1"] [data-gpd-login-screen] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+
+html[data-auth-hint="0"] [data-gpd-private-dashboard] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-star,
+  .gd-nebula-drift,
+  .gd-beam-pulse,
+  .gd-dashboard-enter,
+  .gpd-logo-float,
+  .gpd-logo-glow,
+  .gpd-logo-spark,
+  .gpd-logo-stroke {
+    animation: none;
+  }
+}

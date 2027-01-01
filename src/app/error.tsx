@@ -21,7 +21,7 @@ export default function Error({
         <div className="min-h-screen flex items-center justify-center bg-background/95 backdrop-blur-xl relative overflow-hidden">
 
             {/* Background Decor */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-red-500/10 rounded-full blur-[100px]" />
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(500px,90vw)] h-[min(500px,90vw)] bg-red-500/10 rounded-full blur-[100px]" />
 
             <div className="relative z-10 text-center space-y-8 p-8 max-w-md w-full glass-card border-red-500/20">
 

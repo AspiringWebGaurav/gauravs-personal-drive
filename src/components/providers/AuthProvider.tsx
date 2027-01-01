@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { onAuthStateChange, getAuthToken, signOut } from '@/lib/auth'
 import type { User } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
@@ -12,6 +12,15 @@ interface AuthContextType {
   user: User | null
   loading: boolean
   error: string | null
+  specialOtpRequired: boolean
+  pendingEmail: string | null
+  otpAttemptsRemaining: number
+  otpMaxAttempts: number
+  otpLockedUntil: number | null
+  otpClockOffsetMs: number
+  submitSpecialOtp: (otp: string) => Promise<{ ok: boolean; error?: string }>
+  completeSpecialOtp: () => void
+  cancelSpecialOtp: () => Promise<void>
   signOut: () => Promise<void>
   refreshToken: () => Promise<string | null>
   clearError: () => void
@@ -28,11 +37,112 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null)
+  const [pendingUser, setPendingUser] = useState<User | null>(null)
+  const [specialOtpRequired, setSpecialOtpRequired] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null)
+  const [otpAttemptsRemaining, setOtpAttemptsRemaining] = useState(3)
+  const [otpMaxAttempts, setOtpMaxAttempts] = useState(3)
+  const [otpLockedUntil, setOtpLockedUntil] = useState<number | null>(null)
+  const [clockOffsetMs, setClockOffsetMs] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
   const [isTokenReady, setIsTokenReady] = useState(false)
+  const verifiedPendingUserRef = useRef<User | null>(null)
   const router = useRouter()
+
+  const persistOtpState = (state: {
+    email: string | null
+    attemptsRemaining: number
+    maxAttempts: number
+    lockedUntil: number | null
+  }) => {
+    try {
+      window.localStorage.setItem('gpd_auth_hint', '0')
+      window.localStorage.setItem('gpd_otp_pending', state.email || '1')
+      window.localStorage.setItem('gpd_otp_state', JSON.stringify(state))
+      document.documentElement.dataset.authHint = '0'
+      document.documentElement.dataset.otpPending = '1'
+    } catch {}
+  }
+
+  const clearOtpState = () => {
+    try {
+      window.localStorage.removeItem('gpd_otp_pending')
+      window.localStorage.removeItem('gpd_otp_state')
+      delete document.documentElement.dataset.otpPending
+    } catch {}
+  }
+
+  const syncServerClock = (serverNow: unknown) => {
+    if (typeof serverNow === 'number' && Number.isFinite(serverNow)) {
+      setClockOffsetMs(serverNow - Date.now())
+    }
+  }
+
+  // Exact dynamic unlock lifecycle: schedules a single timeout for the remaining lockout
+  // and reconciles immediately on tab visibility/focus (e.g. waking from sleep).
+  useEffect(() => {
+    if (!otpLockedUntil) return
+
+    const reconcile = () => {
+      const serverAlignedNow = Date.now() + clockOffsetMs
+      const remaining = otpLockedUntil - serverAlignedNow
+      if (remaining <= 0) {
+        setOtpLockedUntil(null)
+        setOtpAttemptsRemaining(otpMaxAttempts)
+        persistOtpState({
+          email: pendingEmail,
+          attemptsRemaining: otpMaxAttempts,
+          maxAttempts: otpMaxAttempts,
+          lockedUntil: null,
+        })
+        return true
+      }
+      return false
+    }
+
+    if (reconcile()) return
+
+    const delayMs = Math.max(0, Math.min(2_147_483_647, otpLockedUntil - (Date.now() + clockOffsetMs)))
+    const timeoutId = window.setTimeout(reconcile, delayMs + 50)
+    const onWake = () => {
+      if (document.visibilityState === 'visible') reconcile()
+    }
+    window.addEventListener('focus', onWake)
+    document.addEventListener('visibilitychange', onWake)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+      window.removeEventListener('focus', onWake)
+      document.removeEventListener('visibilitychange', onWake)
+    }
+  }, [otpLockedUntil, otpMaxAttempts, pendingEmail, clockOffsetMs])
+
+  // Hydrate pending OTP/lockout state immediately on client mount so hard refresh
+  // shows the OTP/locked screen right away without waiting for Firebase + network.
+  useEffect(() => {
+    try {
+      const pending = window.localStorage.getItem('gpd_otp_pending')
+      if (!pending) return
+      const rawState = window.localStorage.getItem('gpd_otp_state')
+      if (rawState) {
+        const parsed = JSON.parse(rawState) as {
+          email?: string | null
+          attemptsRemaining?: number
+          maxAttempts?: number
+          lockedUntil?: number | null
+        }
+        setPendingEmail(parsed.email || (pending !== '1' ? pending : null))
+        if (typeof parsed.maxAttempts === 'number') setOtpMaxAttempts(parsed.maxAttempts)
+        if (typeof parsed.attemptsRemaining === 'number') setOtpAttemptsRemaining(parsed.attemptsRemaining)
+        setOtpLockedUntil(typeof parsed.lockedUntil === 'number' ? parsed.lockedUntil : null)
+      } else if (pending !== '1') {
+        setPendingEmail(pending)
+      }
+      setSpecialOtpRequired(true)
+    } catch {}
+  }, [])
 
   const clearError = () => setError(null)
 
@@ -101,6 +211,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
           if (response.ok) {
             logger.auth('Session cookie set successfully')
+            clearOtpState()
+            try {
+              window.localStorage.setItem('gpd_auth_hint', '1')
+              document.documentElement.dataset.authHint = '1'
+            } catch {}
+            setPendingUser(null)
+            setSpecialOtpRequired(false)
+            setPendingEmail(null)
             // Step 3: Verify token is ready for Firestore
             const verifyToken = await firebaseUser.getIdToken()
             if (verifyToken) {
@@ -114,6 +232,42 @@ export function AuthProvider({ children }: AuthProviderProps) {
           } else {
             // Handle session setup errors
             const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
+
+            // Owner lock: non-owner account requires Gaurav's special permission OTP
+            if (
+              (response.status === 403 &&
+                (errorData.code === 'SPECIAL_OTP_REQUIRED' ||
+                  errorData.code === 'SPECIAL_OTP_INVALID')) ||
+              (response.status === 429 && errorData.code === 'SPECIAL_OTP_LOCKED')
+            ) {
+              const resolvedPendingEmail = errorData.email || firebaseUser.email || null
+              syncServerClock(errorData.serverNow)
+              const nextMaxAttempts =
+                typeof errorData.maxAttempts === 'number' ? errorData.maxAttempts : 3
+              const nextAttemptsRemaining =
+                typeof errorData.attemptsRemaining === 'number'
+                  ? errorData.attemptsRemaining
+                  : nextMaxAttempts
+              const nextLockedUntil =
+                typeof errorData.lockedUntil === 'number' ? errorData.lockedUntil : null
+              persistOtpState({
+                email: resolvedPendingEmail,
+                attemptsRemaining: nextAttemptsRemaining,
+                maxAttempts: nextMaxAttempts,
+                lockedUntil: nextLockedUntil,
+              })
+              setUser(null)
+              setIsTokenReady(false)
+              setPendingUser(firebaseUser)
+              setPendingEmail(resolvedPendingEmail)
+              setOtpMaxAttempts(nextMaxAttempts)
+              setOtpAttemptsRemaining(nextAttemptsRemaining)
+              setOtpLockedUntil(nextLockedUntil)
+              setSpecialOtpRequired(true)
+              setLoading(false)
+              return
+            }
+
             logger.error('Session setup failed:', errorData)
 
             // Try token refresh for specific errors
@@ -165,6 +319,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
       } else {
         logger.auth('No authenticated user - clearing session')
+        clearOtpState()
+        try {
+          window.localStorage.setItem('gpd_auth_hint', '0')
+          document.documentElement.dataset.authHint = '0'
+        } catch {}
         // Clear session cookie when user is not authenticated
         try {
           await fetch('/api/auth/session', { method: 'DELETE' })
@@ -172,6 +331,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
           logger.error('Error clearing session:', error)
         }
         setUser(null)
+        setPendingUser(null)
+        setSpecialOtpRequired(false)
+        setPendingEmail(null)
         setIsTokenReady(false)
       }
 
@@ -190,10 +352,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // Clear session cookie first
       await fetch('/api/auth/session', { method: 'DELETE' })
 
+      try {
+        window.localStorage.setItem('gpd_auth_hint', '0')
+        document.documentElement.dataset.authHint = '0'
+      } catch {}
+
       // Then sign out from Firebase
       await signOut()
 
-      router.push('/login')
+      router.push('/logged-out')
     } catch (error) {
       logger.error('Error signing out:', error)
     } finally {
@@ -210,10 +377,109 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }
 
+  const submitSpecialOtp = async (otp: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!pendingUser) {
+      return { ok: false, error: 'Please sign in with Google first.' }
+    }
+    try {
+      const token = await pendingUser.getIdToken(true)
+      const res = await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, specialOtp: otp }),
+      })
+      if (res.ok) {
+        verifiedPendingUserRef.current = pendingUser
+        setOtpAttemptsRemaining(otpMaxAttempts)
+        setOtpLockedUntil(null)
+        return { ok: true }
+      }
+      const data = await res.json().catch(() => ({}))
+      syncServerClock(data.serverNow)
+      const nextMaxAttempts =
+        typeof data.maxAttempts === 'number' ? data.maxAttempts : otpMaxAttempts
+      const nextAttemptsRemaining =
+        typeof data.attemptsRemaining === 'number'
+          ? data.attemptsRemaining
+          : otpAttemptsRemaining
+      const nextLockedUntil =
+        typeof data.lockedUntil === 'number'
+          ? data.lockedUntil
+          : data.code === 'SPECIAL_OTP_INVALID'
+            ? null
+            : otpLockedUntil
+      setOtpMaxAttempts(nextMaxAttempts)
+      setOtpAttemptsRemaining(nextAttemptsRemaining)
+      setOtpLockedUntil(nextLockedUntil)
+      if (
+        data.code === 'SPECIAL_OTP_INVALID' ||
+        data.code === 'SPECIAL_OTP_LOCKED'
+      ) {
+        persistOtpState({
+          email: data.email || pendingEmail || pendingUser.email || null,
+          attemptsRemaining: nextAttemptsRemaining,
+          maxAttempts: nextMaxAttempts,
+          lockedUntil: nextLockedUntil,
+        })
+      }
+      return {
+        ok: false,
+        error: data.error || "Invalid or unissued OTP. Contact Gaurav for a permission code.",
+      }
+    } catch {
+      return { ok: false, error: 'Connection failed while verifying OTP.' }
+    }
+  }
+
+  const completeSpecialOtp = () => {
+    const verifiedUser = verifiedPendingUserRef.current || pendingUser
+    verifiedPendingUserRef.current = null
+    clearOtpState()
+    try {
+      window.localStorage.setItem('gpd_auth_hint', '1')
+      document.documentElement.dataset.authHint = '1'
+    } catch {}
+    if (verifiedUser) {
+      setUser(verifiedUser)
+      setIsTokenReady(true)
+    }
+    setPendingUser(null)
+    setSpecialOtpRequired(false)
+    setPendingEmail(null)
+    router.replace('/dashboard')
+  }
+
+  const cancelSpecialOtp = async () => {
+    verifiedPendingUserRef.current = null
+    setPendingUser(null)
+    setSpecialOtpRequired(false)
+    setPendingEmail(null)
+    setOtpAttemptsRemaining(3)
+    setOtpLockedUntil(null)
+    setUser(null)
+    setIsTokenReady(false)
+    clearOtpState()
+    try {
+      window.localStorage.setItem('gpd_auth_hint', '0')
+      document.documentElement.dataset.authHint = '0'
+    } catch {}
+    await fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {})
+    await signOut().catch(() => {})
+  }
+
   const value: AuthContextType = {
     user,
     loading,
     error,
+    specialOtpRequired,
+    pendingEmail,
+    otpAttemptsRemaining,
+    otpMaxAttempts,
+    otpLockedUntil,
+    otpClockOffsetMs: clockOffsetMs,
+    submitSpecialOtp,
+    completeSpecialOtp,
+    cancelSpecialOtp,
     signOut: handleSignOut,
     refreshToken,
     clearError,
@@ -244,7 +510,7 @@ export function useRequireAuth() {
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push('/login')
+      router.replace('/login')
     }
   }, [user, loading, router])
 

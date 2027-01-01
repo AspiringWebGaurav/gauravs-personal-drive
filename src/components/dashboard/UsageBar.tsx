@@ -79,7 +79,7 @@ export function UsageBar({
     {
       refreshInterval: activePollMs,
       dedupingInterval: 2000,
-      revalidateOnFocus: true,
+      revalidateOnFocus: false,
       revalidateOnReconnect: true,
       errorRetryCount: 3,
       errorRetryInterval: 2000,
@@ -192,146 +192,67 @@ export function UsageBar({
   };
 
   return (
-    <div className="w-full space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2 text-sm font-medium text-foreground/80">
-          <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
-            <Cloud className="w-4 h-4" />
-          </div>
-          <span>Storage</span>
-        </div>
+    <div className="w-full space-y-2">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex min-w-0 items-center gap-1.5 text-left text-[11px] font-medium text-[var(--fg)] transition-opacity hover:opacity-80 cursor-pointer"
+          title="View storage details"
+        >
+          <HardDrive className="h-3.5 w-3.5 shrink-0 text-[var(--fg-muted)]" />
+          <span className="truncate">Storage</span>
+        </button>
 
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="font-mono text-[10px] font-medium tabular-nums text-[var(--fg-muted)]">
+            {formatBytes(usedBytes).replace(" Bytes", " B")} /{" "}
+            {formatBytes(limitBytes).replace(" Bytes", " B")}
+          </span>
+          <button
+            type="button"
             onClick={handleManualRefresh}
             disabled={isManualRefreshing}
-            className={`h-7 w-7 p-0 rounded-full transition-all duration-300 ${isManualRefreshing
-              ? "bg-primary/10 text-primary ring-2 ring-primary/20"
-              : "hover:bg-muted/50 text-muted-foreground hover:text-foreground"
-              }`}
-            title="Refresh quota data"
+            aria-label="Refresh storage quota"
+            title="Refresh quota"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--fg-subtle)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--fg)] disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 transition-all duration-300 ${isManualRefreshing ? 'animate-spin' : ''
-                }`}
+              className={`h-3 w-3 ${isManualRefreshing ? "animate-spin" : ""}`}
             />
-          </Button>
-          <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground bg-muted/50 px-2 py-0.5 rounded-full border border-border/50">
-            Free Plan
+          </button>
+        </div>
+      </div>
+
+      {/* Crisp Flat Progress Track */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="block w-full cursor-pointer text-left"
+        aria-label={`Storage used: ${pct.toFixed(1)}%`}
+      >
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+          <motion.div
+            className={`h-full rounded-full ${
+              pct >= 90
+                ? "bg-red-500"
+                : pct >= 75
+                  ? "bg-amber-500"
+                  : "bg-[var(--accent)]"
+            }`}
+            initial={{ width: 0 }}
+            animate={{ width: `${Math.min(100, Math.max(0, animatedProgress))}%` }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+          />
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--fg-subtle)]">
+          <span className={pct >= 90 ? "text-red-500 font-medium" : ""}>
+            {isUploading ? "Uploading..." : getUsageStatusText(pct)}
           </span>
+          <span className="font-mono tabular-nums">{pct.toFixed(0)}%</span>
         </div>
-      </div>
-
-      {/* Main Card */}
-      <div className="relative overflow-hidden rounded-2xl bg-white/50 dark:bg-black/20 border border-black/5 dark:border-white/5 p-4 shadow-sm backdrop-blur-sm transition-all duration-300 hover:shadow-md hover:bg-white/60 dark:hover:bg-black/30 group">
-
-        {/* Loading/Action Overlay */}
-        <AnimatePresence>
-          {(isValidating && !isManualRefreshing && !isUploading) && (
-            <div className="absolute top-2 right-2">
-              <span className="flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-              </span>
-            </div>
-          )}
-        </AnimatePresence>
-
-        <div className="space-y-4 relative z-10">
-          {/* Usage Text & Value */}
-          <div className="flex items-end justify-between">
-            <div className="space-y-0.5">
-              <p className={`text-xs font-medium ${pct >= 90 ? 'text-red-500' :
-                pct >= 75 ? 'text-amber-500' :
-                  'text-muted-foreground'
-                }`}>
-                {isUploading ? 'Uploading...' : getUsageStatusText(pct)}
-              </p>
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl font-bold tracking-tight text-foreground">
-                  {formatBytes(usedBytes)}
-                </span>
-                <span className="text-xs text-muted-foreground font-medium">
-                  / {formatBytes(limitBytes)}
-                </span>
-              </div>
-            </div>
-
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="w-10 h-10 rounded-full bg-muted/30 border border-border/50 text-foreground/60 hover:text-foreground hover:bg-muted/50 transition-colors cursor-help"
-                    onClick={() => setOpen(true)}
-                  >
-                    {pct >= 90 ? <AlertTriangle className="w-5 h-5 text-red-500" /> : <HardDrive className="w-5 h-5" />}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  <p className="text-xs">Click for details. Used {pct.toFixed(1)}%</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-
-          {/* Animated Progress Bar */}
-          <div className="relative h-3 w-full bg-muted/40 rounded-full overflow-hidden border border-black/5 dark:border-white/5">
-            <motion.div
-              className={`h-full rounded-full ${getUsageColor(pct)}`}
-              initial={{ width: 0 }}
-              animate={{ width: `${animatedProgress}%` }}
-              transition={{ duration: 1, ease: 'easeOut' }}
-            >
-              {/* Shimmer Effect */}
-              <div className="absolute inset-0 w-full h-full animate-[shimmer_2s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full" />
-            </motion.div>
-          </div>
-
-          {/* Upgrade Call to Action */}
-          {(isNear || isAt) && (
-            <motion.div
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-            >
-              <Button
-                onClick={() => setOpen(true)}
-                className="w-full mt-2 relative overflow-hidden group bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 text-white border-0 shadow-lg shadow-primary/20"
-                size="sm"
-                variant="default"
-              >
-                <span className="relative z-10 flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {isAt ? 'Manage Storage' : 'Upgrade Plan'}
-                </span>
-                <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/40 blur-sm group-hover:h-full group-hover:opacity-20 transition-all duration-300" />
-              </Button>
-            </motion.div>
-          )}
-        </div>
-      </div>
-
-      {/* Mini Stats Config */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="p-3 rounded-xl bg-muted/10 border border-border/40 flex flex-col items-center justify-center text-center">
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Status</span>
-          <span className="text-sm font-semibold text-foreground/80">
-            {isDataValid ? 'Active' : 'Offline'}
-          </span>
-        </div>
-        <div className="p-3 rounded-xl bg-muted/10 border border-border/40 flex flex-col items-center justify-center text-center">
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Optimization</span>
-          <div className="flex items-center gap-1 text-green-500 font-medium text-sm">
-            <Zap className="w-3 h-3 fill-current" />
-            <span>On</span>
-          </div>
-        </div>
-      </div>
+      </button>
 
       {/* Details dialog */}
       <Dialog open={open} onOpenChange={setOpen}>

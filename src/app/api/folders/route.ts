@@ -1,134 +1,146 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminFirestore } from '@/lib/firebaseAdmin'
-import { cookies } from 'next/headers'
+import { getAuthenticatedUser } from '@/lib/serverAuth'
+import { checkApiRateLimit, getClientIp } from '@/lib/otpRateLimit'
+import { logger } from '@/lib/logger'
 
-// Get user folders
 export async function GET(request: NextRequest) {
   try {
-    const cookieStore = await cookies()
-    const session = cookieStore.get('session')
-
-    if (!session?.value) {
+    const user = await getAuthenticatedUser(request)
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const { searchParams } = new URL(request.url)
-    const parentId = searchParams.get('parentId')
-    
-    // In a real implementation, you'd verify the session and get the user ID
-    // For now, we'll assume the user is authenticated
-    
-    return NextResponse.json({ message: 'Folders retrieved successfully' })
+    const parentId = searchParams.get('parentId') || null
+
+    const snap = await adminFirestore
+      .collection('folders')
+      .where('userId', '==', user.uid)
+      .where('parentId', '==', parentId)
+      .where('trashed', '==', false)
+      .orderBy('createdAt', 'desc')
+      .limit(100)
+      .get()
+
+    const folders = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+    return NextResponse.json({ success: true, folders })
   } catch (error) {
-    console.error('Error getting folders:', error)
-    return NextResponse.json(
-      { error: 'Failed to get folders' },
-      { status: 500 }
-    )
+    logger.server('error', 'api.folders_get_failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    })
+    return NextResponse.json({ error: 'Failed to get folders' }, { status: 500 })
   }
 }
 
-// Create folder
 export async function POST(request: NextRequest) {
   try {
-    const cookieStore = await cookies()
-    const session = cookieStore.get('session')
-
-    if (!session?.value) {
+    const user = await getAuthenticatedUser(request)
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { name, parentId, userId } = await request.json()
-
-    if (!name || !userId) {
+    const limit = checkApiRateLimit('folders:write', `${getClientIp(request)}:${user.uid}`, 60, 60_000)
+    if (!limit.allowed) {
       return NextResponse.json(
-        { error: 'Folder name and user ID are required' },
-        { status: 400 }
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
       )
     }
 
-    // Create folder in Firestore
+    const { name, parentId } = await request.json()
+    const trimmedName = typeof name === 'string' ? name.trim() : ''
+    if (!trimmedName || trimmedName.length > 255) {
+      return NextResponse.json({ error: 'Valid folder name is required' }, { status: 400 })
+    }
+
     const folderRef = await adminFirestore.collection('folders').add({
-      userId,
-      name,
+      userId: user.uid,
+      name: trimmedName,
       parentId: parentId || null,
+      trashed: false,
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
     })
 
-    return NextResponse.json({ 
-      success: true, 
-      folderId: folderRef.id 
+    return NextResponse.json({
+      success: true,
+      folderId: folderRef.id,
     })
   } catch (error) {
-    console.error('Error creating folder:', error)
-    return NextResponse.json(
-      { error: 'Failed to create folder' },
-      { status: 500 }
-    )
+    logger.server('error', 'api.folders_post_failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    })
+    return NextResponse.json({ error: 'Failed to create folder' }, { status: 500 })
   }
 }
 
-// Delete folder
 export async function DELETE(request: NextRequest) {
   try {
-    const cookieStore = await cookies()
-    const session = cookieStore.get('session')
-
-    if (!session?.value) {
+    const user = await getAuthenticatedUser(request)
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const { folderId } = await request.json()
-
-    if (!folderId) {
+    if (!folderId || typeof folderId !== 'string') {
       return NextResponse.json({ error: 'Folder ID is required' }, { status: 400 })
     }
 
-    // Delete folder from Firestore
-    await adminFirestore.collection('folders').doc(folderId).delete()
+    const folderRef = adminFirestore.collection('folders').doc(folderId)
+    const folderDoc = await folderRef.get()
+    if (!folderDoc.exists) {
+      return NextResponse.json({ error: 'Folder not found' }, { status: 404 })
+    }
+    if (folderDoc.data()?.userId !== user.uid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
 
+    await folderRef.delete()
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('Error deleting folder:', error)
-    return NextResponse.json(
-      { error: 'Failed to delete folder' },
-      { status: 500 }
-    )
+    logger.server('error', 'api.folders_delete_failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    })
+    return NextResponse.json({ error: 'Failed to delete folder' }, { status: 500 })
   }
 }
 
-// Update folder (rename)
 export async function PATCH(request: NextRequest) {
   try {
-    const cookieStore = await cookies()
-    const session = cookieStore.get('session')
-
-    if (!session?.value) {
+    const user = await getAuthenticatedUser(request)
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const { folderId, newName } = await request.json()
-
-    if (!folderId || !newName) {
+    const trimmedName = typeof newName === 'string' ? newName.trim() : ''
+    if (!folderId || typeof folderId !== 'string' || !trimmedName || trimmedName.length > 255) {
       return NextResponse.json(
-        { error: 'Folder ID and new name are required' },
+        { error: 'Folder ID and valid new name are required' },
         { status: 400 }
       )
     }
 
-    // Update folder name in Firestore
-    await adminFirestore.collection('folders').doc(folderId).update({
-      name: newName,
-      updatedAt: new Date()
+    const folderRef = adminFirestore.collection('folders').doc(folderId)
+    const folderDoc = await folderRef.get()
+    if (!folderDoc.exists) {
+      return NextResponse.json({ error: 'Folder not found' }, { status: 404 })
+    }
+    if (folderDoc.data()?.userId !== user.uid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    await folderRef.update({
+      name: trimmedName,
+      updatedAt: new Date(),
     })
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('Error renaming folder:', error)
-    return NextResponse.json(
-      { error: 'Failed to rename folder' },
-      { status: 500 }
-    )
+    logger.server('error', 'api.folders_patch_failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    })
+    return NextResponse.json({ error: 'Failed to rename folder' }, { status: 500 })
   }
 }

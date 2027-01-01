@@ -89,6 +89,21 @@
   --glass-shadow: 0 0% 0%;
 }
 
+html[data-theme="paper"] {
+  --background: 40 27% 95%;
+  --foreground: 36 10% 10%;
+}
+
+html[data-theme="light"] {
+  --background: 240 5% 96%;
+  --foreground: 240 10% 4%;
+}
+
+html[data-theme="dark"] {
+  --background: 240 4% 5%;
+  --foreground: 240 5% 96%;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -298,4 +313,15 @@
   .section-spacing {
     @apply py-8 sm:py-12 lg:py-16;
   }
+}
+
+/* Prevent sign-in button flash on hard refresh when OTP/lockout is pending */
+html[data-otp-pending="1"] {
+  background-color: #030308;
+}
+
+html[data-otp-pending="1"] [data-gpd-signin-card] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }

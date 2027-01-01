@@ -1,7 +1,5 @@
-'use client'
-
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { GpdLogo } from "@/components/gpd-ui/GpdLogo";
 
 export default function RootLoading() {
-    return <LoadingSpinner fullScreen label="Loading application..." />
+  return <GpdLogo variant="fullscreen" label="Loading..." />;
 }

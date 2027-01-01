@@ -223,48 +223,39 @@ export const firestoreService = {
     },
 
     async deleteFolderRecursively(folderId: string, userId: string) {
-        // 1. Get all files in this folder
-        const filesQ = query(collection(firestore, "files"), where("folderId", "==", folderId));
+        // 1. Get all files in this folder owned by this user
+        const filesQ = query(
+            collection(firestore, "files"),
+            where("userId", "==", userId),
+            where("folderId", "==", folderId)
+        );
         const filesSnap = await getDocs(filesQ);
         const files = filesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-        // 2. Get all subfolders
-        const foldersQ = query(collection(firestore, "folders"), where("parentId", "==", folderId));
+        // 2. Get all subfolders owned by this user
+        const foldersQ = query(
+            collection(firestore, "folders"),
+            where("userId", "==", userId),
+            where("parentId", "==", folderId)
+        );
         const foldersSnap = await getDocs(foldersQ);
         const subfolders = foldersSnap.docs.map(d => d.id);
 
-        // 3. Delete files (Firestore + Storage if possible)
-        // Storage deletion usually requires the path. We'll try our best or let the caller handle storage? 
-        // Ideally firestoreService shouldn't depend on storageService. 
-        // For now, we will just delete the Firestore records. 
-        // OR, we can assume the caller (RecycleBinDialog) handles storage deletion if we return the file paths?
-        // Let's just delete the docs for now. A proper implementation would need to delete storage files too.
-        // We will return the file objects so the caller can delete storage blobs.
+        // 3. Collect all refs and commit in chunks <= 450 (under Firestore's 500-op batch limit)
+        const refs = [
+            ...files.map(f => doc(firestore, "files", f.id)),
+            ...subfolders.map(fid => doc(firestore, "folders", fid)),
+            doc(firestore, "folders", folderId),
+        ];
 
-        // Actually, we can't easily return them if we recurse. 
-        // We'll proceed with Firestore deletion. Storage cleanup might need a separate robust GC or the caller to handle it.
-        // Since we are in the browser, we CAN import storageService dynamically? 
-        // Let's keep it simple: Delete Firestore docs. Storage files effectively become orphaned (which is existing behavior for many parts).
-        // A better approach is "deleteFolder" that works.
-
-        const batch = writeBatch(firestore);
-
-        files.forEach(f => {
-            batch.delete(doc(firestore, "files", f.id));
-        });
-
-        subfolders.forEach(fid => {
-            batch.delete(doc(firestore, "folders", fid));
-        });
-
-        batch.delete(doc(firestore, "folders", folderId));
-
-        await batch.commit();
-
-        // Recursion for subfolders (one level deeper? or full recursion?)
-        // Full recursion is dangerous on client. Shallow recursion for now logic above handles 1 level of children files/folders.
-        // For a TRUE recursive delete we need Cloud Functions.
-        // We'll stick to this "delete children" logic for now (1 level deep) as established in previous patterns.
+        const CHUNK_SIZE = 450;
+        for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+            const batch = writeBatch(firestore);
+            for (const ref of refs.slice(i, i + CHUNK_SIZE)) {
+                batch.delete(ref);
+            }
+            await batch.commit();
+        }
     },
 
     // Soft Delete / Restore

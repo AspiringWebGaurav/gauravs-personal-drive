@@ -67,7 +67,9 @@ export function useInteraction(options: UseInteractionOptions): {
     (e: React.PointerEvent) => {
       if (disabled) return
       if (e.button !== 0 && e.pointerType === 'mouse') return // Only left clicks
-      
+      const target = e.target as HTMLElement | null
+      if (target?.closest('button, a, [role="menuitem"], [role="dialog"]')) return
+
       isPointerDownRef.current = true
       startPosRef.current = { x: e.clientX, y: e.clientY }
       longPressFiredRef.current = false
@@ -112,11 +114,13 @@ export function useInteraction(options: UseInteractionOptions): {
 
       // If this was a touch interaction and long press didn't fire, it's a tap
       if ((e.pointerType === 'touch' || e.pointerType === 'pen') && !longPressFiredRef.current) {
+        const target = e.target as HTMLElement | null
+        if (target?.closest('button, a, [role="menuitem"], [role="dialog"]')) return
         // Did we move a lot? Then it's a swipe/scroll, ignore tap
         if (startPosRef.current) {
           const dx = Math.abs(e.clientX - startPosRef.current.x)
           const dy = Math.abs(e.clientY - startPosRef.current.y)
-          if (dx > 15 || dy > 15) return
+          if (dx > 10 || dy > 10) return
         }
         
         if (selectionMode) {

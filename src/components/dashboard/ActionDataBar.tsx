@@ -1,7 +1,7 @@
 'use client'
 
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Download, Trash2, FolderInput } from 'lucide-react'
+import { X, Download, Trash2, FolderOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useDownload } from '@/hooks/useDownload'
 import { firestoreService } from '@/services/firestoreService'
@@ -14,15 +14,28 @@ interface ActionDataBarProps {
     onClearSelection: () => void
     selectedItems: any[] // We pass the full objects to handle downloads
     onRefresh: () => void
+    onOpenFolder?: (folder: any) => void
 }
 
-export function ActionDataBar({ selectedCount, onClearSelection, selectedItems, onRefresh }: ActionDataBarProps) {
+export function ActionDataBar({ selectedCount, onClearSelection, selectedItems, onRefresh, onOpenFolder }: ActionDataBarProps) {
     const { downloadFile } = useDownload()
     const [showDeleteDialog, setShowDeleteDialog] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const { showSuccess, showError, showInfo } = useNotification()
 
     if (selectedCount === 0) return null
+
+    const singleSelectedFolder =
+        selectedCount === 1 && selectedItems[0]?.type === 'folder'
+            ? selectedItems[0]
+            : null
+    const hasSelectedFiles = selectedItems.some((item) => item.type === 'file')
+
+    const handleOpenFolder = () => {
+        if (!singleSelectedFolder || !onOpenFolder) return
+        onClearSelection()
+        onOpenFolder(singleSelectedFolder)
+    }
 
     const handleDownloadAll = async () => {
         showInfo(`Starting download for ${selectedCount} files...`)
@@ -93,15 +106,29 @@ export function ActionDataBar({ selectedCount, onClearSelection, selectedItems, 
                     </div>
 
                     <div className="flex items-center gap-1">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="hover:bg-background/20 text-background gap-2"
-                            onClick={handleDownloadAll}
-                        >
-                            <Download className="h-4 w-4" />
-                            <span className="hidden sm:inline">Download</span>
-                        </Button>
+                        {singleSelectedFolder && onOpenFolder && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="hover:bg-background/20 text-background gap-2"
+                                onClick={handleOpenFolder}
+                            >
+                                <FolderOpen className="h-4 w-4" />
+                                <span>Open</span>
+                            </Button>
+                        )}
+
+                        {hasSelectedFiles && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="hover:bg-background/20 text-background gap-2"
+                                onClick={handleDownloadAll}
+                            >
+                                <Download className="h-4 w-4" />
+                                <span className="hidden sm:inline">Download</span>
+                            </Button>
+                        )}
 
                         {/* Future: Move functionality
                         <Button

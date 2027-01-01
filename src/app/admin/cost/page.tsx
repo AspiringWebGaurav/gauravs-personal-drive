@@ -1,215 +1,246 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState } from 'react';
-import { usageService } from '@/services/usageService';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Loader2, AlertTriangle, TrendingUp, Database, Activity } from 'lucide-react';
+import React, { useEffect, useState } from "react";
+import { usageService } from "@/services/usageService";
 import {
-    LineChart,
-    Line,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip,
-    ResponsiveContainer,
-    BarChart,
-    Bar
-} from 'recharts';
-import { format } from 'date-fns';
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Database,
+  RefreshCw,
+  TrendingUp,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { format } from "date-fns";
+import { ConsoleShell } from "@/components/gpd-ui/ConsoleShell";
+import { GpdLogo } from "@/components/gpd-ui/GpdLogo";
 
 export default function CostDashboard() {
-    const [stats, setStats] = useState<any[]>([]);
-    const [globalStorage, setGlobalStorage] = useState(0);
-    const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<any[]>([]);
+  const [globalStorage, setGlobalStorage] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-    const STORAGE_COST_PER_GB = 0.026; // Example Firebase pricing
-    const DOWNLOAD_COST_PER_GB = 0.12;
-    const OPS_COST_PER_100K = 0.18;
+  const STORAGE_COST_PER_GB = 0.026;
+  const DOWNLOAD_COST_PER_GB = 0.12;
+  const OPS_COST_PER_100K = 0.18;
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    const loadData = async () => {
-        setLoading(true);
-        try {
-            const [usageData, totalStorage] = await Promise.all([
-                usageService.getUsageStats(30),
-                usageService.getGlobalStorage()
-            ]);
-            setStats(usageData);
-            setGlobalStorage(totalStorage);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const formatBytes = (bytes: number | undefined) => {
-        if (bytes === undefined || bytes === 0) return '0 B';
-        const k = 1024;
-        const size = ['B', 'KB', 'MB', 'GB', 'TB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + size[i];
-    };
-
-    const calculateEstimatedCost = () => {
-        // Simple estimation logic
-        const totalStorageGB = globalStorage / (1024 * 1024 * 1024);
-        const storageCost = totalStorageGB * STORAGE_COST_PER_GB;
-
-        // Sum up monthly stats
-        let totalBandwidth = 0;
-        let totalOps = 0;
-        stats.forEach(d => {
-            totalBandwidth += (d.bandwidthBytes || 0);
-            totalOps += (d.reads || 0) + (d.writes || 0);
-        });
-
-        const bandwidthGB = totalBandwidth / (1024 * 1024 * 1024);
-        const bandwidthCost = bandwidthGB * DOWNLOAD_COST_PER_GB;
-
-        const opsCost = (totalOps / 100000) * OPS_COST_PER_100K;
-
-        return {
-            total: (storageCost + bandwidthCost + opsCost).toFixed(4),
-            breakdown: {
-                storage: storageCost.toFixed(4),
-                bandwidth: bandwidthCost.toFixed(4),
-                ops: opsCost.toFixed(4)
-            }
-        };
-    };
-
-    const cost = calculateEstimatedCost();
-
-    if (loading) {
-        return (
-            <div className="flex h-screen items-center justify-center">
-                <Loader2 className="animate-spin h-8 w-8 text-primary" />
-            </div>
-        );
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [usageData, totalStorage] = await Promise.all([
+        usageService.getUsageStats(30),
+        usageService.getGlobalStorage(),
+      ]);
+      setStats(usageData);
+      setGlobalStorage(totalStorage);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    return (
-        <div className="p-8 space-y-8 max-w-7xl mx-auto">
-            <div className="flex justify-between items-center">
-                <h1 className="text-3xl font-bold tracking-tight">Cost & Usage</h1>
-                <Button variant="outline" onClick={loadData}>Refresh</Button>
-            </div>
+  useEffect(() => {
+    loadData();
+  }, []);
 
-            {/* Summary Cards */}
-            <div className="grid gap-4 md:grid-cols-3">
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Estimated Monthly Bill</CardTitle>
-                        <span className="text-green-500 font-bold">$</span>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">${cost.total}</div>
-                        <p className="text-xs text-muted-foreground">
-                            Based on current usage rates
-                        </p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Storage</CardTitle>
-                        <Database className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{formatBytes(globalStorage)}</div>
-                        <p className="text-xs text-muted-foreground">
-                            ${cost.breakdown.storage} / month
-                        </p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Operations (30d)</CardTitle>
-                        <Activity className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">
-                            {stats.reduce((acc, curr) => acc + (curr.reads || 0) + (curr.writes || 0), 0).toLocaleString()}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            ${cost.breakdown.ops} estimated cost
-                        </p>
-                    </CardContent>
-                </Card>
-            </div>
+  const formatBytes = (bytes: number | undefined) => {
+    if (bytes === undefined || bytes === 0) return "0 B";
+    const k = 1024;
+    const size = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${size[i]}`;
+  };
 
-            {/* Charts */}
-            <div className="grid gap-4 md:grid-cols-2">
-                <Card className="col-span-1">
-                    <CardHeader>
-                        <CardTitle>Storage Growth (Bytes)</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-[300px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={stats}>
-                                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                                <XAxis
-                                    dataKey="date"
-                                    tickFormatter={(val) => format(new Date(val), 'MMM d')}
-                                    fontSize={12}
-                                />
-                                <YAxis tickFormatter={(val) => formatBytes(val)} fontSize={12} />
-                                <Tooltip formatter={(val: number | undefined) => formatBytes(val)} />
-                                <Line type="monotone" dataKey="storageBytes" stroke="#8884d8" strokeWidth={2} />
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
+  const calculateEstimatedCost = () => {
+    const totalStorageGB = globalStorage / (1024 * 1024 * 1024);
+    const storageCost = totalStorageGB * STORAGE_COST_PER_GB;
 
-                <Card className="col-span-1">
-                    <CardHeader>
-                        <CardTitle>Read/Write Operations</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-[300px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={stats}>
-                                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                                <XAxis
-                                    dataKey="date"
-                                    tickFormatter={(val) => format(new Date(val), 'MMM d')}
-                                    fontSize={12}
-                                />
-                                <YAxis fontSize={12} />
-                                <Tooltip />
-                                <Bar dataKey="reads" fill="#4ade80" stackId="a" name="Reads" />
-                                <Bar dataKey="writes" fill="#f472b6" stackId="a" name="Writes" />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-            </div>
+    let totalBandwidth = 0;
+    let totalOps = 0;
+    stats.forEach((d) => {
+      totalBandwidth += d.bandwidthBytes || 0;
+      totalOps += (d.reads || 0) + (d.writes || 0);
+    });
 
-            <div className="grid gap-4 md:grid-cols-1">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Bandwidth Usage</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-[250px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={stats}>
-                                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                                <XAxis
-                                    dataKey="date"
-                                    tickFormatter={(val) => format(new Date(val), 'MMM d')}
-                                    fontSize={12}
-                                />
-                                <YAxis tickFormatter={(val) => formatBytes(val)} fontSize={12} />
-                                <Tooltip formatter={(val: number | undefined) => formatBytes(val)} />
-                                <Line type="monotone" dataKey="bandwidthBytes" stroke="#f59e0b" strokeWidth={2} />
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-            </div>
+    const bandwidthGB = totalBandwidth / (1024 * 1024 * 1024);
+    const bandwidthCost = bandwidthGB * DOWNLOAD_COST_PER_GB;
+    const opsCost = (totalOps / 100000) * OPS_COST_PER_100K;
+
+    return {
+      total: (storageCost + bandwidthCost + opsCost).toFixed(4),
+      bandwidthGB: bandwidthGB.toFixed(2),
+      totalOps,
+      breakdown: {
+        storage: storageCost.toFixed(4),
+        bandwidth: bandwidthCost.toFixed(4),
+        ops: opsCost.toFixed(4),
+      },
+    };
+  };
+
+  const cost = calculateEstimatedCost();
+
+  return (
+    <ConsoleShell>
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <BarChart3 className="h-4 w-4 shrink-0 text-[var(--fg-muted)]" />
+            <h1 className="truncate text-sm font-semibold tracking-tight text-[var(--fg)]">
+              Cost &amp; Usage
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={loadData}
+            disabled={loading}
+            className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)] disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </button>
         </div>
-    );
+
+        <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-6 sm:py-5">
+          {loading ? (
+            <div className="flex min-h-[360px] items-center justify-center">
+              <GpdLogo variant="loader" label="Loading usage metrics..." />
+            </div>
+          ) : (
+            <div className="mx-auto max-w-6xl space-y-4 sm:space-y-5">
+              {/* KPI Grid */}
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+                {[
+                  {
+                    label: "Est. Monthly Cost",
+                    value: `$${cost.total}`,
+                    icon: TrendingUp,
+                  },
+                  {
+                    label: "Global Storage",
+                    value: formatBytes(globalStorage),
+                    icon: Database,
+                  },
+                  {
+                    label: "30d Bandwidth",
+                    value: `${cost.bandwidthGB} GB`,
+                    icon: Activity,
+                  },
+                  {
+                    label: "Total Operations",
+                    value: cost.totalOps.toLocaleString(),
+                    icon: AlertTriangle,
+                  },
+                ].map(({ label, value, icon: Icon }) => (
+                  <div
+                    key={label}
+                    className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 sm:p-4"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] text-[var(--fg-muted)]">
+                      <span className="truncate">{label}</span>
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--fg-subtle)]" />
+                    </div>
+                    <div className="mt-1.5 truncate text-lg font-semibold tracking-tight text-[var(--fg)] sm:mt-2 sm:text-xl tabular-nums">
+                      {value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Charts Grid */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <section className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 sm:p-4">
+                  <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                    Bandwidth (30 days)
+                  </h2>
+                  <div className="h-[220px] w-full min-w-0 sm:h-[260px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={stats}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                        <XAxis
+                          dataKey="date"
+                          tick={{ fontSize: 10, fill: "var(--fg-subtle)" }}
+                          tickFormatter={(val) => {
+                            try {
+                              return format(new Date(val), "MMM d");
+                            } catch {
+                              return val;
+                            }
+                          }}
+                        />
+                        <YAxis
+                          tick={{ fontSize: 10, fill: "var(--fg-subtle)" }}
+                          tickFormatter={(val) => formatBytes(val)}
+                        />
+                        <Tooltip
+                          formatter={(val: any) => formatBytes(Number(val))}
+                          contentStyle={{
+                            backgroundColor: "var(--surface-elevated)",
+                            borderColor: "var(--border)",
+                            fontSize: "12px",
+                          }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="bandwidthBytes"
+                          stroke="#0fb9b1"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+
+                <section className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3.5 sm:p-4">
+                  <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                    Reads &amp; Writes (30 days)
+                  </h2>
+                  <div className="h-[220px] w-full min-w-0 sm:h-[260px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={stats}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                        <XAxis
+                          dataKey="date"
+                          tick={{ fontSize: 10, fill: "var(--fg-subtle)" }}
+                          tickFormatter={(val) => {
+                            try {
+                              return format(new Date(val), "MMM d");
+                            } catch {
+                              return val;
+                            }
+                          }}
+                        />
+                        <YAxis tick={{ fontSize: 10, fill: "var(--fg-subtle)" }} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "var(--surface-elevated)",
+                            borderColor: "var(--border)",
+                            fontSize: "12px",
+                          }}
+                        />
+                        <Bar dataKey="reads" fill="#38bdf8" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="writes" fill="#818cf8" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </ConsoleShell>
+  );
 }

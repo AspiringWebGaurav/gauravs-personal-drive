@@ -63,7 +63,7 @@ export function MobileActions({ file, children, onDelete, onRename }: MobileActi
     };
 
     const handleOpenNewTab = () => {
-        window.open(file.downloadURL, '_blank');
+        window.open(file.downloadURL, '_blank', 'noopener,noreferrer');
         setIsOpen(false);
     }
 

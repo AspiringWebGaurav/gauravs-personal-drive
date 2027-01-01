@@ -1,6 +1,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Server-only security & sync collections (Admin SDK only)
+    match /security_otp_limits/{id} {
+      allow read, write: if false;
+    }
+    match /sync_logs/{id} {
+      allow read, write: if false;
+    }
+
+    // User profile documents - users can only access their own document
+    match /users/{userId} {
+      allow read, write: if request.auth != null &&
+        request.auth.uid == userId;
+    }
+
     // Quota system collections (server-side writes only)
     match /usage_events/{id} {
       allow read: if request.auth != null;
@@ -10,18 +24,29 @@ service cloud.firestore {
       allow read: if request.auth != null;
       allow write: if false; // Only server can write via Admin SDK
     }
+
+    // Daily usage stats used by cost dashboard
+    match /usage_stats/{id} {
+      allow read, write: if request.auth != null;
+    }
     
     // User files and folders - authenticated users can read/write their own data
     match /files/{fileId} {
-      allow read, write: if request.auth != null &&
+      allow read, delete: if request.auth != null &&
         request.auth.uid == resource.data.userId;
+      allow update: if request.auth != null &&
+        request.auth.uid == resource.data.userId &&
+        request.auth.uid == request.resource.data.userId;
       allow create: if request.auth != null &&
         request.auth.uid == request.resource.data.userId;
     }
     
     match /folders/{folderId} {
-      allow read, write: if request.auth != null &&
+      allow read, delete: if request.auth != null &&
         request.auth.uid == resource.data.userId;
+      allow update: if request.auth != null &&
+        request.auth.uid == resource.data.userId &&
+        request.auth.uid == request.resource.data.userId;
       allow create: if request.auth != null &&
         request.auth.uid == request.resource.data.userId;
     }
@@ -32,9 +57,9 @@ service cloud.firestore {
         request.auth.uid == userId;
     }
     
-    // Default fallback for other collections (more restrictive)
+    // Default deny for all other collections
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }

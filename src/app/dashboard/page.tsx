@@ -1,53 +1,44 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRequireAuth, useAuth } from "@/components/providers/AuthProvider";
-import { useSwipeGesture } from "@/hooks/useSwipeGesture";
 import {
-  DocumentData,
-  DocumentSnapshot,
-} from "firebase/firestore";
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import { useRequireAuth } from "@/components/providers/AuthProvider";
+import { useSwipeGesture } from "@/hooks/useSwipeGesture";
+import { DocumentData } from "firebase/firestore";
 import { firestoreService } from "@/services/firestoreService";
-import { handleFirestoreError } from "@/lib/firestoreHelpers";
 import { useFolderData } from "@/hooks/useFolderData";
 import { UploadArea } from "@/components/dashboard/UploadArea";
 import { FileList } from "@/components/dashboard/FileList";
 import { FolderBreadcrumb } from "@/components/dashboard/FolderBreadcrumb";
-import { RecycleBinDialog } from '@/components/dashboard/RecycleBinDialog'
 import { UsageBar } from "@/components/dashboard/UsageBar";
 import { ViewToggle } from "@/components/dashboard/ViewToggle";
+import {
+  DEFAULT_SORT,
+  SortMenu,
+  getTimestampMs,
+  type SortConfig,
+} from "@/components/dashboard/SortMenu";
 import { EmptyState } from "@/components/dashboard/EmptyState";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { LoadingSkeleton } from "@/components/dashboard/LoadingSkeleton";
 import { CreateFolderDialog } from "@/components/dashboard/CreateFolderDialog";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MobileStorageIndicator } from "@/components/dashboard/MobileStorageIndicator";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ConsoleShell } from "@/components/gpd-ui/ConsoleShell";
+import { GpdLogo } from "@/components/gpd-ui/GpdLogo";
 import {
   FolderPlus,
   ChevronLeft,
   ChevronRight,
-  LogOut,
-  Settings,
-  User,
   Home,
-  Trash2,
-  Loader2
+  Upload,
+  HardDrive,
 } from "lucide-react";
 import { useNotification } from "@/components/providers/NotificationProvider";
-import { logger } from "@/lib/logger";
-import { getUserDisplayName, getUserInitials } from "@/lib/auth";
 
 interface FileData extends DocumentData {
   id: string;
@@ -72,21 +63,55 @@ interface FolderData extends DocumentData {
 type ViewMode = "grid" | "table";
 
 export default function DashboardPage() {
-  const router = useRouter();
   const { user, loading: authLoading, isTokenReady } = useRequireAuth();
-  const { signOut } = useAuth();
-  const { showSuccess, showError } = useNotification();
+  const { showSuccess } = useNotification();
 
-  // State
   const [currentFolder, setCurrentFolder] = useState<FolderData | null>(null);
   const [folderHierarchy, setFolderHierarchy] = useState<FolderData[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [sortOverride, setSortOverride] = useState<SortConfig | null>(null);
 
+  const storedSortRaw = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return window.localStorage.getItem("gpd_sort_pref");
+      } catch {
+        return null;
+      }
+    },
+    () => null
+  );
 
-  // UX / Layout
+  const sort = useMemo<SortConfig>(() => {
+    if (sortOverride) return sortOverride;
+    if (storedSortRaw) {
+      try {
+        const parsed = JSON.parse(storedSortRaw) as Partial<SortConfig>;
+        if (
+          (parsed.field === "date" ||
+            parsed.field === "name" ||
+            parsed.field === "size" ||
+            parsed.field === "type") &&
+          (parsed.direction === "asc" || parsed.direction === "desc")
+        ) {
+          return { field: parsed.field, direction: parsed.direction };
+        }
+      } catch {}
+    }
+    return DEFAULT_SORT;
+  }, [sortOverride, storedSortRaw]);
+
+  const handleSortChange = useCallback((next: SortConfig) => {
+    setSortOverride(next);
+    try {
+      window.localStorage.setItem("gpd_sort_pref", JSON.stringify(next));
+    } catch {}
+  }, []);
+
   const uploadAreaTriggerRef = useRef<(() => void) | null>(null);
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Data Fetching with Cache
   const {
     files,
     folders,
@@ -94,45 +119,32 @@ export default function DashboardPage() {
     loadingMore: loadingFiles,
     hasMore: hasMoreFiles,
     loadMore: loadMoreFiles,
-    isError: dataError,
-    refresh
+    refresh,
   } = useFolderData(user?.uid, currentFolder?.id || null);
 
-
-
-  // REF: scrollable canvas logic handled by virtualization now
-  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
-
-  // —— NAVIGATION HISTORY ——
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [showRecycleBin, setShowRecycleBin] = useState(false);
   const [backStack, setBackStack] = useState<(FolderData | null)[]>([]);
   const [forwardStack, setForwardStack] = useState<(FolderData | null)[]>([]);
   const canGoBack = backStack.length > 0;
   const canGoForward = forwardStack.length > 0;
   const canGoHome = currentFolder !== null;
 
-  const handleViewModeChange = (newMode: ViewMode) => {
-    setViewMode(newMode);
-  };
-
-  // Fetch Breadcrumbs
   useEffect(() => {
     if (!user || !isTokenReady) return;
     const loadBreadcrumbs = async () => {
-      const path = await firestoreService.getFolderPath(currentFolder?.id || null);
+      const path = await firestoreService.getFolderPath(
+        currentFolder?.id || null
+      );
       setFolderHierarchy(path);
     };
     loadBreadcrumbs();
   }, [currentFolder, user, isTokenReady]);
 
-  // —— CENTRALIZED NAV HELPERS ——
   const handleFolderNavigate = useCallback(
     (folder: FolderData | null, opts?: { fromHistory?: boolean }) => {
       setCurrentFolder((prev) => {
         if (!opts?.fromHistory) {
           setBackStack((s) => [...s, prev ?? null]);
-          setForwardStack([]); // new branch -> clear forward
+          setForwardStack([]);
         }
         return folder;
       });
@@ -142,10 +154,8 @@ export default function DashboardPage() {
 
   const navigateToParent = useCallback(() => {
     if (folderHierarchy.length > 1) {
-      // Parent is the second item in the hierarchy
       handleFolderNavigate(folderHierarchy[folderHierarchy.length - 2]);
     } else {
-      // Logic for top level
       handleFolderNavigate(null);
     }
   }, [folderHierarchy, handleFolderNavigate]);
@@ -177,17 +187,13 @@ export default function DashboardPage() {
     setCurrentFolder(null);
   }, [canGoHome, currentFolder]);
 
-  // Swipe-to-go-back (mobile): go to parent
   const { elementRef: swipeRef } = useSwipeGesture({
     onSwipeRight: () => currentFolder && navigateToParent(),
     threshold: 100,
     enabled: true,
   });
 
-  // Upload handlers
-  const handleUploadComplete = () => {
-    refresh();
-  };
+  const handleUploadComplete = () => refresh();
   const handleUploadTrigger = useCallback(
     () => uploadAreaTriggerRef.current?.(),
     []
@@ -195,39 +201,23 @@ export default function DashboardPage() {
   const handleRegisterTrigger = useCallback((triggerFn: () => void) => {
     uploadAreaTriggerRef.current = triggerFn;
   }, []);
-  const handleCreateFolderSuccess = useCallback(() => {
-    refresh();
-  }, [refresh]);
+  const handleCreateFolderSuccess = useCallback(() => refresh(), [refresh]);
 
-  // Auth actions
-  const handleSignOut = async () => {
-    if (isSigningOut) return;
-    setIsSigningOut(true);
-    try {
-      await signOut();
-      router.push("/login");
-    } catch (e) {
-      console.error("Failed to sign out", e);
-      showError("Sign out failed. Try again.");
-      setIsSigningOut(false);
-    }
-  };
-
-  // Auto-run migration for legacy items (one-time check)
   useEffect(() => {
     if (!user || !isTokenReady) return;
-
     const migrationKey = `migration_v1_${user.uid}`;
     if (localStorage.getItem(migrationKey)) return;
 
     const runMigration = async () => {
       try {
-        console.log("Running auto-migration for legacy items...");
         const count = await firestoreService.fixLegacyData(user.uid);
         if (count > 0) {
-          showSuccess(`Fixed ${count} legacy items`, "Your old files are now visible.");
+          showSuccess(
+            `Fixed ${count} legacy items`,
+            "Your old files are now visible."
+          );
         }
-        localStorage.setItem(migrationKey, 'true');
+        localStorage.setItem(migrationKey, "true");
       } catch (e) {
         console.error("Auto-migration failed", e);
       }
@@ -236,7 +226,6 @@ export default function DashboardPage() {
     runMigration();
   }, [user, isTokenReady, showSuccess]);
 
-  // Keyboard navigation
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName))
@@ -256,295 +245,185 @@ export default function DashboardPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [goBack, goForward]);
 
-  // --- UI ---
+  const sortedFolders = useMemo(() => {
+    const dir = sort.direction === "asc" ? 1 : -1;
+    const list = [...(folders as unknown as FolderData[])];
+    list.sort((a, b) => {
+      if (sort.field === "name" || sort.field === "type") {
+        return (
+          (a.name || "").localeCompare(b.name || "", undefined, {
+            numeric: true,
+            sensitivity: "base",
+          }) * dir
+        );
+      }
+      const aTime = getTimestampMs(a.updatedAt ?? a.createdAt);
+      const bTime = getTimestampMs(b.updatedAt ?? b.createdAt);
+      if (aTime !== bTime) return (aTime - bTime) * dir;
+      return (a.name || "").localeCompare(b.name || "", undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
+    return list;
+  }, [folders, sort]);
+
+  const sortedFiles = useMemo(() => {
+    const dir = sort.direction === "asc" ? 1 : -1;
+    const list = [...(files as unknown as FileData[])];
+    list.sort((a, b) => {
+      if (sort.field === "name") {
+        return (
+          (a.filename || "").localeCompare(b.filename || "", undefined, {
+            numeric: true,
+            sensitivity: "base",
+          }) * dir
+        );
+      }
+      if (sort.field === "size") {
+        const diff = (Number(a.size) || 0) - (Number(b.size) || 0);
+        if (diff !== 0) return diff * dir;
+      }
+      if (sort.field === "type") {
+        const aType = (
+          a.contentType ||
+          a.filename?.split(".").pop() ||
+          ""
+        ).toLowerCase();
+        const bType = (
+          b.contentType ||
+          b.filename?.split(".").pop() ||
+          ""
+        ).toLowerCase();
+        const typeDiff = aType.localeCompare(bType, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        });
+        if (typeDiff !== 0) return typeDiff * dir;
+      }
+      const aTime = getTimestampMs(a.updatedAt ?? a.createdAt);
+      const bTime = getTimestampMs(b.updatedAt ?? b.createdAt);
+      if (aTime !== bTime) return (aTime - bTime) * dir;
+      return (a.filename || "").localeCompare(b.filename || "", undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
+    return list;
+  }, [files, sort]);
+
   if (authLoading || !isTokenReady) {
     return (
-      <LoadingSpinner
-        fullScreen
-        label={authLoading ? "Authenticating..." : "Preparing secure connection..."}
+      <GpdLogo
+        variant="fullscreen"
+        label={authLoading ? "Authenticating..." : "Preparing drive..."}
       />
     );
   }
 
-  const hasItems = folders.length > 0 || files.length > 0;
-  const currentCrumb =
-    folderHierarchy.length > 0
-      ? folderHierarchy[folderHierarchy.length - 1]?.name
-      : "Home";
-
-  const totalItems = folders.length + files.length;
+  const hasItems = sortedFolders.length > 0 || sortedFiles.length > 0;
+  const totalItems = sortedFolders.length + sortedFiles.length;
 
   return (
-    <div
-      ref={swipeRef as any}
-      className="fixed inset-0 w-screen overflow-hidden bg-gradient-to-br from-blue-50/50 via-white to-purple-50/50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900"
+    <ConsoleShell
+      sidebarExtra={
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2.5">
+          <UsageBar />
+        </div>
+      }
     >
-      {/* Compact header (56px) */}
-      <header className="h-14 px-3 sm:px-4 border-b bg-white/90 dark:bg-gray-900/80 backdrop-blur flex items-center justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-8 w-8 rounded-xl bg-indigo-600 text-white grid place-items-center font-bold">
-            G
+      <div
+        ref={swipeRef as any}
+        className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)]"
+      >
+        {/* Console Top Bar */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <HardDrive className="hidden h-4 w-4 shrink-0 text-[var(--fg-muted)] sm:block" />
+            <h1 className="truncate text-sm font-semibold tracking-tight text-[var(--fg)]">
+              Drive
+            </h1>
+            <span className="hidden items-center rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--fg-muted)] sm:inline-flex">
+              {totalItems} item{totalItems === 1 ? "" : "s"}
+            </span>
+
+            <div className="ml-2 hidden items-center gap-1 md:flex">
+              <button
+                type="button"
+                aria-label="Home"
+                onClick={goHome}
+                disabled={!canGoHome}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <Home className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Back"
+                onClick={goBack}
+                disabled={!canGoBack}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Forward"
+                onClick={goForward}
+                disabled={!canGoForward}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
-          {/* ——— NAV CONTROLS + BREADCRUMB (DESKTOP) ——— */}
-          <div className="hidden sm:flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Home"
-              onClick={goHome}
-              disabled={!canGoHome}
-            >
-              <Home className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Back"
-              onClick={goBack}
-              disabled={!canGoBack}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Forward"
-              onClick={goForward}
-              disabled={!canGoForward}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <MobileStorageIndicator />
 
-          {/* Desktop breadcrumb */}
-          <nav className="hidden sm:block ml-2 truncate text-sm">
+            <SortMenu sort={sort} onChange={handleSortChange} />
+
+            <ViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
+
+            <CreateFolderDialog
+              currentFolder={currentFolder}
+              onSuccess={handleCreateFolderSuccess}
+            >
+              <button
+                type="button"
+                className="hidden min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)] sm:inline-flex cursor-pointer"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                <span>New Folder</span>
+              </button>
+            </CreateFolderDialog>
+
             <button
-              className="text-muted-foreground hover:underline"
-              onClick={() => handleFolderNavigate(null)}
-              disabled={currentFolder === null}
+              type="button"
+              onClick={handleUploadTrigger}
+              className="hidden min-h-[34px] items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 sm:inline-flex cursor-pointer"
             >
-              Home
+              <Upload className="h-3.5 w-3.5" />
+              <span>Upload</span>
             </button>
-            {folderHierarchy.map((f, i) => (
-              <span key={f.id} className="text-muted-foreground">
-                {" "}
-                /{" "}
-                <button
-                  className={`hover:underline ${i === folderHierarchy.length - 1
-                    ? "font-semibold text-foreground"
-                    : ""
-                    }`}
-                  onClick={() => handleFolderNavigate(f)}
-                  disabled={i === folderHierarchy.length - 1}
-                >
-                  {f.name}
-                </button>
-              </span>
-            ))}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <MobileStorageIndicator />
-
-          <CreateFolderDialog
-            currentFolder={currentFolder}
-            onSuccess={handleCreateFolderSuccess}
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden sm:inline-flex"
-            >
-              <FolderPlus className="h-4 w-4 mr-2" /> New Folder
-            </Button>
-          </CreateFolderDialog>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleUploadTrigger}
-            className="hidden sm:inline-flex"
-          >
-            Upload
-          </Button>
-
-          <ViewToggle
-            viewMode={viewMode}
-            onViewModeChange={handleViewModeChange}
-          />
-
-          <ThemeToggle />
-
-          {/* RIGHT-END ACCOUNT MENU */}
-          {user ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-9 w-9 rounded-full p-0"
-                  aria-label="Open account menu"
-                >
-                  <Avatar className="h-9 w-9">
-                    <AvatarImage
-                      src={user?.photoURL ?? undefined}
-                      alt={getUserDisplayName(user)} />
-                    <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-                      {getUserInitials(user)}
-                    </AvatarFallback>
-                  </Avatar>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" align="end" forceMount>
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">
-                      {getUserDisplayName(user)}
-                    </p>
-                    <p className="text-xs leading-none text-muted-foreground break-all">
-                      {user?.email}
-                    </p>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link href="/account" aria-label="Go to profile">
-                    <User className="mr-2 h-4 w-4" />
-                    <span>Profile</span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link href="/settings" aria-label="Go to settings">
-                    <Settings className="mr-2 h-4 w-4" />
-                    <span>Settings</span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="cursor-pointer text-orange-600 dark:text-orange-400"
-                  onSelect={(e: any) => {
-                    e.preventDefault();
-                    setShowRecycleBin(true);
-                  }}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  <span>Recycle Bin</span>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="cursor-pointer text-red-600 dark:text-red-400"
-                  onSelect={(e: any) => {
-                    e.preventDefault();
-                    handleSignOut();
-                  }}
-                >
-                  <LogOut className="mr-2 h-4 w-4" />
-                  <span>{isSigningOut ? 'Signing out...' : 'Sign out'}</span>
-                  {isSigningOut && <Loader2 className="ml-auto h-3 w-3 animate-spin" />}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <Button asChild variant="outline" size="sm">
-              <Link href="/login">Sign in</Link>
-            </Button>
-          )}
-        </div>
-      </header>
-
-      {/* —— NEW: MOBILE SUB-NAV —— */}
-      <div className="sm:hidden sticky top-14 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={goHome}
-            aria-label="Go Home"
-            disabled={!canGoHome}
-            className="shrink-0"
-          >
-            <Home className="h-4 w-4 mr-1" />
-            Home
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={goBack}
-            aria-label="Go Back"
-            disabled={!canGoBack}
-            className="shrink-0"
-          >
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            Back
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={goForward}
-            aria-label="Go Forward"
-            disabled={!canGoForward}
-            className="shrink-0"
-          >
-            <ChevronRight className="h-4 w-4 mr-1" />
-            Forward
-          </Button>
-
-          <div className="mx-1 h-6 w-px bg-border shrink-0" />
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleUploadTrigger}
-            className="shrink-0"
-          >
-            Upload
-          </Button>
-
-          <CreateFolderDialog
-            currentFolder={currentFolder}
-            onSuccess={handleCreateFolderSuccess}
-          >
-            <Button variant="default" size="sm" className="shrink-0">
-              <FolderPlus className="h-4 w-4 mr-1" />
-              New
-            </Button>
-          </CreateFolderDialog>
-
-          <div className="ml-auto text-xs text-muted-foreground truncate">
-            {currentCrumb}
-            <span className="mx-1">·</span>
-            {totalItems} item{totalItems === 1 ? "" : "s"}
           </div>
         </div>
-      </div>
 
-      {/* Main fits the rest exactly — on mobile subtract both header(56px) + sub-nav(40px) */}
-      <main className="h-[calc(100svh-96px)] sm:h-[calc(100svh-56px)] supports-[height:100dvh]:h-[calc(100dvh-96px)] sm:supports-[height:100dvh]:h-[calc(100dvh-56px)] px-3 sm:px-4 py-3 pb-20 sm:pb-3 overflow-hidden">
-        <div className="grid h-full grid-cols-12 gap-3 min-h-0">
-          {/* LEFT RAIL */}
-          <aside className="hidden lg:grid lg:col-span-3 grid-rows-[1fr_auto] gap-3 min-h-0 overflow-hidden">
-            <section className="rounded-2xl border bg-card p-3 overflow-y-auto no-scrollbar min-h-0">
-              <UploadArea
-                currentFolder={currentFolder}
-                onUploadComplete={handleUploadComplete}
-                onRegisterTrigger={handleRegisterTrigger}
-              />
-            </section>
+        {/* Main Workspace Grid — Full-width GPN Console Canvas */}
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden p-3 pb-20 sm:p-4 sm:pb-4">
+          {/* Hidden/slim dropzone trigger bar on desktop (compact, zero wasted vertical space) */}
+          <div className="hidden shrink-0 lg:block">
+            <UploadArea
+              currentFolder={currentFolder}
+              onUploadComplete={handleUploadComplete}
+              onRegisterTrigger={handleRegisterTrigger}
+            />
+          </div>
 
-            <section className="rounded-2xl border bg-card p-3 overflow-hidden">
-              <div className="h-full min-h-0 overflow-hidden">
-                <UsageBar />
-              </div>
-            </section>
-          </aside>
-
-          {/* FILE CANVAS */}
-          <section className="col-span-12 lg:col-span-9 rounded-2xl border bg-card flex flex-col min-h-0 overflow-hidden">
-            {/* Canvas header (48px) - Enhanced with Breadcrumbs */}
-            <div className="h-12 min-h-12 flex items-center justify-between gap-2 px-3 sm:px-4 border-b bg-card z-10">
-              <div className="flex-1 min-w-0 overflow-hidden">
+          {/* File Canvas */}
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]">
+            <div className="flex h-11 min-h-[44px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 sm:px-4">
+              <div className="min-w-0 flex-1 overflow-hidden">
                 <FolderBreadcrumb
                   currentFolder={currentFolder}
                   folderHierarchy={folderHierarchy}
@@ -552,103 +431,76 @@ export default function DashboardPage() {
                   onNavigateToParent={navigateToParent}
                 />
               </div>
-              <div className="flex items-center gap-1 shrink-0 text-xs text-muted-foreground whitespace-nowrap">
-                <span className="hidden sm:inline-block">{totalItems} items</span>
-                {/* Filter controls or sorting could go here */}
+              <div className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[var(--fg-subtle)]">
+                {totalItems} item{totalItems === 1 ? "" : "s"}
               </div>
             </div>
 
-            {/* Canvas body — Virtualized List handles scrolling */}
             <div
               ref={canvasScrollRef}
-              className="flex-1 w-full h-full min-h-0"
+              className="flex min-h-0 w-full flex-1 flex-col overflow-hidden"
             >
-              <div className="w-full h-full">
-                {dataLoading ? (
-                  <LoadingSkeleton viewMode={viewMode} />
-                ) : hasItems ? (
-                  <FileList
-                    files={files as unknown as FileData[]}
-                    folders={folders as unknown as FolderData[]}
-                    viewMode={viewMode}
-                    onFolderOpen={(folder) => handleFolderNavigate(folder)}
+              {dataLoading ? (
+                <LoadingSkeleton viewMode={viewMode} />
+              ) : hasItems ? (
+                <FileList
+                  files={sortedFiles}
+                  folders={sortedFolders}
+                  viewMode={viewMode}
+                  onFolderOpen={(folder) => handleFolderNavigate(folder)}
+                  currentFolder={currentFolder}
+                  onLoadMore={loadMoreFiles}
+                  hasMore={hasMoreFiles}
+                  isLoadingMore={loadingFiles}
+                  onRefresh={refresh}
+                />
+              ) : (
+                <div className="h-full w-full">
+                  <EmptyState
                     currentFolder={currentFolder}
-                    onLoadMore={loadMoreFiles}
-                    hasMore={hasMoreFiles}
-                    isLoadingMore={loadingFiles}
-                    onRefresh={refresh}
+                    onUploadTrigger={handleUploadTrigger}
+                    folderHierarchy={folderHierarchy}
+                    onNavigateHome={() => handleFolderNavigate(null)}
+                    onNavigateToParent={navigateToParent}
+                    onNavigateToFolder={(f) => handleFolderNavigate(f)}
+                    enableSwipeNavigation
                   />
-                ) : (
-                  <div className="h-full w-full">
-                    <EmptyState
-                      currentFolder={currentFolder}
-                      onUploadTrigger={handleUploadTrigger}
-                      folderHierarchy={folderHierarchy}
-                      onNavigateHome={() => handleFolderNavigate(null)}
-                      onNavigateToParent={navigateToParent}
-                      onNavigateToFolder={(f) => handleFolderNavigate(f)}
-                      enableSwipeNavigation
-                    />
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </section>
         </div>
-      </main>
 
-      {/* Mobile action dock */}
-      <div
-        className="lg:hidden fixed left-0 right-0 z-40 px-3 transition-all duration-200"
-        style={{ bottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
-      >
-        <div className="mx-auto max-w-md rounded-2xl border bg-background/95 backdrop-blur shadow-lg flex items-center justify-between px-3 py-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleUploadTrigger}
-            className="flex-1 mr-2"
-          >
-            Upload
-          </Button>
-          <CreateFolderDialog
-            currentFolder={currentFolder}
-            onSuccess={handleCreateFolderSuccess}
-          >
-            <Button variant="default" size="sm" className="flex-1">
-              New Folder
-            </Button>
-          </CreateFolderDialog>
+        {/* Mobile Bottom Action Dock */}
+        <div
+          className="fixed left-0 right-0 z-40 px-3 sm:hidden"
+          style={{ bottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
+        >
+          <div className="mx-auto flex max-w-md items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/95 p-2 shadow-lg backdrop-blur-md">
+            <button
+              type="button"
+              onClick={handleUploadTrigger}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Upload</span>
+            </button>
+            <CreateFolderDialog
+              currentFolder={currentFolder}
+              onSuccess={handleCreateFolderSuccess}
+            >
+              <button
+                type="button"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--fg)] cursor-pointer"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                <span>New Folder</span>
+              </button>
+            </CreateFolderDialog>
+          </div>
         </div>
+
       </div>
-
-      <style jsx global>{`
-        /* Mobile-only helpers */
-        @media (max-width: 1024px) {
-          button[aria-label="More actions"],
-          button[aria-label="Options"],
-          .file-more-trigger,
-          .folder-more-trigger {
-            opacity: 1 !important;
-          }
-        }
-        /* Hide scrollbars but keep functionality */
-        .no-scrollbar::-webkit-scrollbar {
-          display: none;
-        }
-        .no-scrollbar {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
-      `}</style>
-
-      {user && (
-        <RecycleBinDialog
-          open={showRecycleBin}
-          onOpenChange={setShowRecycleBin}
-          userId={user.uid}
-        />
-      )}
-    </div>
+    </ConsoleShell>
   );
 }

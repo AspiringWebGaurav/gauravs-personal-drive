@@ -1,232 +1,172 @@
-'use client'
+"use client";
 
-import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import Image from 'next/image'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ThemeToggle } from '@/components/ThemeToggle'
-import { HardDrive, Shield, Zap, Cloud, ArrowRight, RefreshCw } from 'lucide-react'
-import { useAuth } from '@/components/providers/AuthProvider'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Loader2, ShieldAlert } from "lucide-react";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { signInWithGoogle, getAuthErrorMessage } from "@/lib/auth";
+import { CosmicLoginShell } from "@/components/gpd-ui/CosmicLoginShell";
+import { GpdLogo } from "@/components/gpd-ui/GpdLogo";
+import { SpecialOtpGate } from "@/components/gpd-ui/SpecialOtpGate";
 
 export default function HomePage() {
-  const { user, loading } = useAuth()
-  const router = useRouter()
+  const {
+    user,
+    loading,
+    specialOtpRequired,
+    pendingEmail,
+    submitSpecialOtp,
+    completeSpecialOtp,
+    cancelSpecialOtp,
+  } = useAuth();
+  const router = useRouter();
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
+  const [optimisticOtpEmail, setOptimisticOtpEmail] = useState(null);
+  const [errorMsg, setErrorMsg] = useState(null);
+  const expectSignedIn = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return (
+          !window.localStorage.getItem("gpd_otp_pending") &&
+          window.localStorage.getItem("gpd_auth_hint") === "1"
+        );
+      } catch {
+        return false;
+      }
+    },
+    () => false
+  );
 
-  // Redirect authenticated users to dashboard
   useEffect(() => {
     if (!loading && user) {
-      router.push('/dashboard')
+      router.replace("/dashboard");
     }
-  }, [user, loading, router])
+  }, [user, loading, router]);
 
-  const performHardRefresh = async () => {
+  const handleLogin = async () => {
     try {
-      // Clear all browser storage
-      localStorage.clear()
-      sessionStorage.clear()
-
-      // Clear IndexedDB
-      if ('indexedDB' in window) {
-        try {
-          const databases = await indexedDB.databases()
-          await Promise.all(
-            databases.map(({ name }) => {
-              if (name) {
-                return new Promise((resolve, reject) => {
-                  const deleteReq = indexedDB.deleteDatabase(name)
-                  deleteReq.onsuccess = () => resolve()
-                  deleteReq.onerror = () => reject(deleteReq.error)
-                })
-              }
-              return Promise.resolve()
-            })
-          )
-        } catch (error) {
-          console.warn('Could not clear IndexedDB:', error)
+      setErrorMsg(null);
+      setIsAuthenticating(true);
+      const result = await signInWithGoogle();
+      if (result?.success) {
+        setIsAuthenticating(false);
+        const signedInEmail = result.user?.email?.trim().toLowerCase();
+        if (signedInEmail === "gauravpatil9262@gmail.com") {
+          setLoginSuccess(true);
+          router.replace("/dashboard");
+        } else if (signedInEmail) {
+          setOptimisticOtpEmail(signedInEmail);
+          try {
+            window.localStorage.setItem("gpd_auth_hint", "0");
+            window.localStorage.setItem("gpd_otp_pending", signedInEmail);
+            document.documentElement.dataset.authHint = "0";
+            document.documentElement.dataset.otpPending = "1";
+          } catch {}
         }
+      } else {
+        setIsAuthenticating(false);
+        if (result?.error) setErrorMsg(result.error);
       }
-
-      // Clear service worker cache
-      if ('serviceWorker' in navigator && 'caches' in window) {
-        try {
-          const cacheNames = await caches.keys()
-          await Promise.all(cacheNames.map(name => caches.delete(name)))
-        } catch (error) {
-          console.warn('Could not clear cache:', error)
-        }
-      }
-
-      // Force page reload
-      window.location.reload()
-    } catch (error) {
-      console.error('Hard refresh failed:', error)
-      window.location.reload()
+    } catch (err) {
+      setIsAuthenticating(false);
+      setLoginSuccess(false);
+      setErrorMsg(
+        err?.code
+          ? getAuthErrorMessage(err.code)
+          : err?.message || "Connection failed. Please try again."
+      );
     }
+  };
+
+  if (specialOtpRequired || optimisticOtpEmail) {
+    return (
+      <div data-gpd-login-screen="">
+        <CosmicLoginShell badgeLabel="OTP required">
+          <SpecialOtpGate
+            email={pendingEmail || optimisticOtpEmail}
+            onVerify={submitSpecialOtp}
+            onDone={completeSpecialOtp}
+            onCancel={async () => {
+              setOptimisticOtpEmail(null);
+              await cancelSpecialOtp();
+            }}
+          />
+        </CosmicLoginShell>
+      </div>
+    );
   }
 
-  // Show loading spinner while checking auth state
-  if (loading) {
-    return <LoadingSpinner fullScreen label="Loading app..." />
-  }
-
-  // If user is authenticated, they'll be redirected
-  if (user) {
-    if (user) {
-      return <LoadingSpinner fullScreen label="Redirecting to dashboard..." />
-    }
+  if (loginSuccess || user || (loading && expectSignedIn)) {
+    return (
+      <div className="min-h-dvh w-full bg-[var(--bg,#030308)]">
+        <GpdLogo
+          variant="fullscreen"
+          label={loginSuccess ? "Opening drive..." : "Loading drive..."}
+        />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50/50 via-white to-purple-50/50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      {/* Background pattern */}
-      <div className="absolute inset-0 opacity-20">
-        <div className="absolute inset-0 bg-gradient-to-br from-teal-100/50 to-purple-100/50 dark:from-teal-900/20 dark:to-purple-900/20"></div>
-      </div>
-
-      {/* Theme toggle - positioned in top right */}
-      <div className="absolute top-4 right-4 z-10">
-        <ThemeToggle />
-      </div>
-
-      {/* Hard refresh button - positioned in top left */}
-      <div className="absolute top-4 left-4 z-10">
-        <Button
-          onClick={performHardRefresh}
-          size="sm"
-          className="glass-button bg-orange-500/10 dark:bg-orange-400/10 hover:bg-orange-500/20 dark:hover:bg-orange-400/20 border border-orange-300/30 dark:border-orange-600/30 text-orange-700 dark:text-orange-300"
-          variant="outline"
-          title="Clear all app data and refresh"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </Button>
-      </div>
-
-      {/* Main content */}
-      <div className="relative z-10 container mx-auto px-4 py-12">
-        {/* Hero section */}
-        <div className="text-center max-w-4xl mx-auto mb-16">
-          <div className="flex items-center justify-center space-x-4 mb-8">
-            <div className="relative w-20 h-20 hover:scale-105 transition-transform duration-300">
-              <div className="absolute inset-0 bg-gradient-to-br from-teal-500 to-cyan-600 rounded-2xl shadow-xl opacity-20 blur-sm"></div>
-              <Image
-                src="/icon-512x512.png"
-                alt="Gaurav's Personal Drive logo"
-                width={80}
-                height={80}
-                className="w-full h-full object-contain drop-shadow-lg rounded-2xl"
-                priority
-              />
-            </div>
-            <div>
-              <h1 className="text-4xl md:text-6xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 dark:from-white dark:to-gray-300 bg-clip-text text-transparent">
-                Gaurav&apos;s Personal Drive
-              </h1>
-            </div>
+    <div data-gpd-login-screen="" data-gpd-signin-card="">
+      <CosmicLoginShell badgeLabel="Private workspace">
+        <div className="space-y-5 text-left">
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[26px]">
+              Sign in to GPD Console
+            </h1>
           </div>
 
-          <p className="text-xl md:text-2xl text-gray-600 dark:text-gray-300 mb-8 leading-relaxed">
-            Your secure cloud storage solution with advanced authentication and recovery features.
-            <br />
-            <span className="text-lg text-gray-500 dark:text-gray-400">Fast, minimal, and built for personal use.</span>
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button
-              onClick={() => router.push('/login')}
-              size="lg"
-              className="h-14 px-8 glass-button bg-teal-500/10 dark:bg-teal-400/10 hover:bg-teal-500/20 dark:hover:bg-teal-400/20 border border-teal-300/30 dark:border-teal-600/30 text-teal-700 dark:text-teal-300 text-lg font-medium"
-              variant="outline"
+          {errorMsg ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-red-400/30 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-200 backdrop-blur-md"
             >
-              Get Started
-              <ArrowRight className="w-5 h-5 ml-2" />
-            </Button>
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-300" />
+              <span className="leading-relaxed">{errorMsg}</span>
+            </div>
+          ) : null}
 
-            <Button
-              onClick={() => router.push('/dashboard')}
-              size="lg"
-              className="h-14 px-8 glass-button bg-purple-500/10 dark:bg-purple-400/10 hover:bg-purple-500/20 dark:hover:bg-purple-400/20 border border-purple-300/30 dark:border-purple-600/30 text-purple-700 dark:text-purple-300 text-lg font-medium"
-              variant="outline"
-            >
-              Go to Dashboard
-              <HardDrive className="w-5 h-5 ml-2" />
-            </Button>
-          </div>
+          <button
+            type="button"
+            onClick={handleLogin}
+            disabled={isAuthenticating}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-5 text-xs font-semibold tracking-tight text-[#09090b] shadow-[0_8px_30px_rgba(255,255,255,0.12)] transition-all hover:bg-zinc-100 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-75 cursor-pointer"
+          >
+            {isAuthenticating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Connecting to Google...</span>
+              </>
+            ) : (
+              <>
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  />
+                </svg>
+                <span>Continue with Google</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </>
+            )}
+          </button>
         </div>
-
-        {/* Features section */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
-          <Card className="glass-card border-teal-200/20 dark:border-teal-800/20 shadow-xl backdrop-blur-xl hover:scale-[1.02] transition-all duration-300">
-            <CardHeader className="text-center">
-              <div className="w-12 h-12 mx-auto bg-gradient-to-br from-teal-500 to-teal-600 rounded-xl flex items-center justify-center shadow-lg mb-4">
-                <Shield className="h-6 w-6 text-white" />
-              </div>
-              <CardTitle className="text-xl font-bold text-gray-900 dark:text-white">
-                Advanced Authentication
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CardDescription className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                Secure Google authentication with timeout detection, automatic retry mechanisms, and comprehensive error handling for a smooth sign-in experience.
-              </CardDescription>
-            </CardContent>
-          </Card>
-
-          <Card className="glass-card border-purple-200/20 dark:border-purple-800/20 shadow-xl backdrop-blur-xl hover:scale-[1.02] transition-all duration-300">
-            <CardHeader className="text-center">
-              <div className="w-12 h-12 mx-auto bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg mb-4">
-                <RefreshCw className="h-6 w-6 text-white" />
-              </div>
-              <CardTitle className="text-xl font-bold text-gray-900 dark:text-white">
-                Recovery Features
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CardDescription className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                Hard refresh functionality that clears all cached data, browser storage, and service workers to resolve authentication issues and app state problems.
-              </CardDescription>
-            </CardContent>
-          </Card>
-
-          <Card className="glass-card border-green-200/20 dark:border-green-800/20 shadow-xl backdrop-blur-xl hover:scale-[1.02] transition-all duration-300">
-            <CardHeader className="text-center">
-              <div className="w-12 h-12 mx-auto bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg mb-4">
-                <Zap className="h-6 w-6 text-white" />
-              </div>
-              <CardTitle className="text-xl font-bold text-gray-900 dark:text-white">
-                Fast & Reliable
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CardDescription className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                Built with modern web technologies, featuring glass morphism design, responsive layouts, and optimized performance for a premium user experience.
-              </CardDescription>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Footer */}
-        <div className="text-center mt-16 space-y-4">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Built with ❤️ by <a href="https://www.gauravpatil.online" target="_blank" rel="noopener noreferrer" className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors">Gaurav</a> • Secure • Personal • Private
-          </p>
-          <div className="flex justify-center gap-6 text-sm text-gray-400 dark:text-gray-500">
-            <a href="https://www.gauravpatil.online" target="_blank" rel="noopener noreferrer" className="hover:text-teal-600 dark:hover:text-teal-400 transition-colors">
-              Portfolio
-            </a>
-            <span>•</span>
-            <a href="https://www.gauravworkspace.site" target="_blank" rel="noopener noreferrer" className="hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
-              Workspace
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Floating elements for visual appeal */}
-      <div className="absolute top-1/4 left-4 w-24 h-24 bg-gradient-to-br from-teal-400/20 to-purple-400/20 rounded-full blur-xl"></div>
-      <div className="absolute bottom-1/4 right-8 w-32 h-32 bg-gradient-to-br from-purple-400/20 to-teal-400/20 rounded-full blur-xl"></div>
-      <div className="absolute top-3/4 left-1/3 w-16 h-16 bg-gradient-to-br from-green-400/20 to-teal-400/20 rounded-full blur-xl"></div>
+      </CosmicLoginShell>
     </div>
-  )
+  );
 }

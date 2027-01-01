@@ -138,6 +138,7 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
 
   // Refs for upload management
   const itemsRef = useRef([])        // source of truth for upload items (metadata only)
+  const hasDisplayRef = useRef(false) // tracks whether display list is non-empty without stale closures
   const smoothers = useRef({})        // SmoothProgress instances per upload id
   const tasksRef = useRef({})         // Firebase UploadTask refs
   const speedData = useRef({})        // rolling speed samples
@@ -173,7 +174,7 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
       lastSync = now
 
       const items = itemsRef.current
-      if (items.length === 0 && display.length === 0) return
+      if (items.length === 0 && !hasDisplayRef.current) return
 
       const next = items.map(item => {
         const sm = smoothers.current[item.id]
@@ -191,7 +192,10 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
       })
 
       setDisplay(prev => {
-        if (prev.length !== next.length) return next
+        if (prev.length !== next.length) {
+          hasDisplayRef.current = next.length > 0
+          return next
+        }
         for (let i = 0; i < next.length; i++) {
           const p = prev[i], n = next[i]
           if (!p || p.id !== n.id) return next
@@ -205,7 +209,7 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
 
     rafId = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(rafId)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
 
   /* ─── Item management ──────────────────────────────────────────── */
   const addItem = useCallback((item) => {
@@ -229,7 +233,12 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
       }
 
       const { id, name, file } = item
-      const path = `${user.uid}/${id}_${name}`
+      const safeName = String(name || 'file')
+        .replace(/[\\/]/g, '_')
+        .replace(/\.\./g, '_')
+        .replace(/[\x00-\x1f\x7f]/g, '')
+        .trim() || 'file'
+      const path = `${user.uid}/${id}_${safeName}`
 
       // Phase 1: PREPARING
       smoothers.current[id]?.setTarget(0, { status: 'preparing', error: null })
@@ -369,6 +378,7 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
     Object.values(smoothers.current).forEach(s => s.destroy())
     queue.current = []; activeN.current = 0
     itemsRef.current = []; tasksRef.current = {}; smoothers.current = {}; speedData.current = {}
+    hasDisplayRef.current = false
     setDisplay([])
   }, [])
 
@@ -518,31 +528,39 @@ export function UploadArea({ currentFolder, onUploadComplete, onRegisterTrigger 
      ═══════════════════════════════════════════════════════════════════ */
   return (
     <>
-      <div className="space-y-3">
-        {/* Drop zone */}
-        <motion.div {...getRootProps()} animate={{ scale: isDragActive ? 1.02 : 1 }}
-          className={`upload-area relative overflow-hidden group cursor-pointer ${isDragActive ? 'upload-area-active ring-2 ring-primary' : ''}`}>
-          <CardContent className="flex flex-col items-center justify-center py-7 sm:py-9 px-4 text-center">
-            <motion.div animate={{ y: isDragActive ? -10 : 0, scale: isDragActive ? 1.15 : 1 }}
-              className="mb-3 p-3 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-500 dark:text-blue-400">
-              <CloudUpload className="w-6 h-6 sm:w-7 sm:h-7" />
-            </motion.div>
-            <h3 className="font-semibold text-sm text-foreground/80">
-              {isDragActive ? 'Drop files here' : 'Upload Any File'}
-            </h3>
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Drag & drop or browse — all types & sizes
-            </p>
-            <Button onClick={open} variant="outline" size="sm"
-              className="mt-4 glass-button hover:bg-primary hover:text-primary-foreground border-primary/20">
-              Browse Files
-            </Button>
-            <input {...getInputProps()} />
-          </CardContent>
-          {isDragActive && <div className="absolute inset-0 bg-primary/5 pointer-events-none" />}
-        </motion.div>
+      <div className="space-y-2">
+        {/* Slim horizontal GPN-style drop bar */}
+        <div
+          {...getRootProps()}
+          className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-dashed px-3.5 py-2 transition-colors cursor-pointer ${
+            isDragActive
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+              : 'border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-elevated)]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <CloudUpload className="h-4 w-4 shrink-0 text-[var(--fg-muted)]" />
+            <span className="truncate text-xs text-[var(--fg-muted)]">
+              {isDragActive
+                ? 'Drop files here to upload'
+                : 'Drag and drop files here, or browse from your device'}
+            </span>
+          </div>
 
-        {/* Desktop panel — in sidebar */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              open();
+            }}
+            className="inline-flex h-7 shrink-0 items-center rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 text-[11px] font-medium text-[var(--fg)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+          >
+            Browse
+          </button>
+          <input {...getInputProps()} />
+        </div>
+
+        {/* Desktop upload queue panel */}
         <div className="hidden lg:block">{panel}</div>
       </div>
 

@@ -1,30 +1,34 @@
 import { NextResponse } from 'next/server'
+import { adminFirestore } from '@/lib/firebaseAdmin'
+import { logger } from '@/lib/logger'
 
 export async function GET() {
-  try {
-    // Basic health check
-    const health = {
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: process.env.NODE_ENV,
-      version: process.env.npm_package_version || '1.0.0',
-      services: {
-        database: 'connected', // In a real app, you'd check Firebase connection
-        storage: 'connected',
-        auth: 'connected'
-      }
-    }
+  const timestamp = new Date().toISOString()
+  let database: 'ok' | 'degraded' = 'ok'
 
-    return NextResponse.json(health, { status: 200 })
+  try {
+    await Promise.race([
+      adminFirestore.collection('usage_snapshots').limit(1).get(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('health_timeout')), 3000)
+      ),
+    ])
   } catch (error) {
-    return NextResponse.json(
-      { 
-        status: 'error', 
-        message: 'Health check failed',
-        timestamp: new Date().toISOString()
-      }, 
-      { status: 500 }
-    )
+    database = 'degraded'
+    logger.server('error', 'health.firestore_check_failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    })
   }
+
+  const healthy = database === 'ok'
+  return NextResponse.json(
+    {
+      status: healthy ? 'ok' : 'degraded',
+      timestamp,
+      services: {
+        database,
+      },
+    },
+    { status: healthy ? 200 : 503 }
+  )
 }

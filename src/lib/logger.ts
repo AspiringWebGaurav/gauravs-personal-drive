@@ -14,7 +14,7 @@ class Logger {
   }
 
   private shouldLog(): boolean {
-    return this.isDevelopment
+    return this.isDevelopment && process.env.NEXT_PUBLIC_DEBUG_LOGS === 'true'
   }
 
   /**
@@ -164,6 +164,22 @@ class Logger {
     if (this.shouldLog()) {
       console.log('🖼️ UI:', ...args)
     }
+  }
+
+  /**
+   * Structured JSON log helper for server-side API routes (never logs raw secrets).
+   */
+  server(level: 'info' | 'warn' | 'error', event: string, meta?: Record<string, unknown>): void {
+    const entry = {
+      ts: new Date().toISOString(),
+      level,
+      event,
+      ...(meta ? meta : {}),
+    }
+    const line = JSON.stringify(entry)
+    if (level === 'error') console.error(line)
+    else if (level === 'warn') console.warn(line)
+    else if (this.shouldLog()) console.info(line)
   }
 
   /**

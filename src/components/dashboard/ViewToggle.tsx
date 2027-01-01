@@ -1,75 +1,78 @@
-'use client'
+"use client";
 
-import { Button } from '@/components/ui/button'
-import { Grid3X3, List } from 'lucide-react'
-import { useCallback } from 'react'
+import { Grid3X3, List } from "lucide-react";
+import { useCallback } from "react";
 
 interface ViewToggleProps {
-  viewMode: 'grid' | 'table'
-  onViewModeChange: (mode: 'grid' | 'table') => void
-  disabled?: boolean
-  className?: string
+  viewMode: "grid" | "table";
+  onViewModeChange: (mode: "grid" | "table") => void;
+  disabled?: boolean;
+  className?: string;
 }
 
 export function ViewToggle({
   viewMode,
   onViewModeChange,
   disabled = false,
-  className = ''
+  className = "",
 }: ViewToggleProps) {
-  const handleGridClick = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!disabled && viewMode !== 'grid') onViewModeChange('grid')
-  }, [viewMode, onViewModeChange, disabled])
+  const handleGridClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!disabled && viewMode !== "grid") onViewModeChange("grid");
+    },
+    [viewMode, onViewModeChange, disabled]
+  );
 
-  const handleTableClick = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!disabled && viewMode !== 'table') onViewModeChange('table')
-  }, [viewMode, onViewModeChange, disabled])
+  const handleTableClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!disabled && viewMode !== "table") onViewModeChange("table");
+    },
+    [viewMode, onViewModeChange, disabled]
+  );
 
   return (
     <div
-      className={`flex items-center bg-background/90 backdrop-blur-sm border border-border rounded-lg shadow-sm p-1 gap-0 ${className}`}
+      className={`inline-flex h-[34px] items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5 ${className}`}
       role="group"
       aria-label="View toggle"
     >
-      <Button
-        variant={viewMode === 'grid' ? 'default' : 'ghost'}
-        size="sm"
+      <button
         onClick={handleGridClick}
         disabled={disabled}
-        className={`h-8 px-3 relative z-10 transition-all duration-200 ${viewMode === 'grid'
-            ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
-            : 'hover:bg-muted text-muted-foreground hover:text-foreground'
-          }`}
+        className={`inline-flex h-[28px] w-[30px] items-center justify-center rounded-md transition-colors cursor-pointer disabled:opacity-40 ${
+          viewMode === "grid"
+            ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+            : "text-[var(--fg-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--fg)]"
+        }`}
         title="Grid view"
         type="button"
-        aria-pressed={viewMode === 'grid'}
+        aria-pressed={viewMode === "grid"}
         aria-label="Switch to grid view"
       >
-        <Grid3X3 className="h-4 w-4" />
+        <Grid3X3 className="h-3.5 w-3.5" />
         <span className="sr-only">Grid view</span>
-      </Button>
+      </button>
 
-      <Button
-        variant={viewMode === 'table' ? 'default' : 'ghost'}
-        size="sm"
+      <button
         onClick={handleTableClick}
         disabled={disabled}
-        className={`h-8 px-3 relative z-10 transition-all duration-200 ${viewMode === 'table'
-            ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
-            : 'hover:bg-muted text-muted-foreground hover:text-foreground'
-          }`}
-        title="Table view"
+        className={`inline-flex h-[28px] w-[30px] items-center justify-center rounded-md transition-colors cursor-pointer disabled:opacity-40 ${
+          viewMode === "table"
+            ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+            : "text-[var(--fg-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--fg)]"
+        }`}
+        title="List view"
         type="button"
-        aria-pressed={viewMode === 'table'}
-        aria-label="Switch to table view"
+        aria-pressed={viewMode === "table"}
+        aria-label="Switch to list view"
       >
-        <List className="h-4 w-4" />
-        <span className="sr-only">Table view</span>
-      </Button>
+        <List className="h-3.5 w-3.5" />
+        <span className="sr-only">List view</span>
+      </button>
     </div>
-  )
+  );
 }

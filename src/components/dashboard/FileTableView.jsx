@@ -211,7 +211,7 @@ export function FileTableView({
     <>
       <Card className="h-full border-0 bg-transparent shadow-none flex flex-col">
         {/* Header */}
-        <div className="flex items-center px-4 h-12 border-b border-white/10 bg-muted/5 text-xs font-semibold uppercase text-muted-foreground tracking-wider select-none">
+        <div className="flex items-center px-3 sm:px-4 h-11 border-b border-[var(--border)] bg-[var(--surface)] text-[11px] font-semibold uppercase text-[var(--fg-subtle)] tracking-wider select-none">
           {/* Select All Checkbox */}
           <div className="w-[40px] shrink-0 flex items-center justify-center">
             <button
@@ -338,7 +338,7 @@ function FileActions({ file, type, onPreview, onRefresh }) {
     if (onPreview) {
       onPreview()
     } else if (file.downloadURL) {
-      window.open(file.downloadURL, '_blank')
+      window.open(file.downloadURL, '_blank', 'noopener,noreferrer')
     }
   }
 
@@ -376,25 +376,29 @@ function FileActions({ file, type, onPreview, onRefresh }) {
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="glass-card">
+      <DropdownMenuContent
+        align="end"
+        sideOffset={6}
+        className="z-[100] w-44 rounded-xl border border-zinc-200/90 bg-white p-1.5 text-zinc-900 shadow-xl dark:border-zinc-800 dark:bg-[#18181b] dark:text-zinc-100"
+      >
         {type === 'file' && (
           <>
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePreview() }}>
-              <Eye className="mr-2 h-4 w-4" /> Preview
+            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePreview() }} className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+              <Eye className="mr-2 h-3.5 w-3.5" /> Preview
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDownload() }}>
-              <Download className="mr-2 h-4 w-4" /> Download
+            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDownload() }} className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+              <Download className="mr-2 h-3.5 w-3.5" /> Download
             </DropdownMenuItem>
           </>
         )}
-        <DropdownMenuItem>
-          <Edit3 className="mr-2 h-4 w-4" /> Rename
+        <DropdownMenuItem className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs focus:bg-zinc-100 dark:focus:bg-zinc-800">
+          <Edit3 className="mr-2 h-3.5 w-3.5" /> Rename
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={(e) => { e.stopPropagation(); handleDelete() }}
-          className="text-red-600 dark:text-red-400 focus:bg-red-50 dark:focus:bg-red-900/10"
+          className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs text-red-600 dark:text-red-400 focus:bg-red-50 focus:text-red-600 dark:focus:bg-red-950/30"
         >
-          <Trash2 className="mr-2 h-4 w-4" /> Delete
+          <Trash2 className="mr-2 h-3.5 w-3.5" /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

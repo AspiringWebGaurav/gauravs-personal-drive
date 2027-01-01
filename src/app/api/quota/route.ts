@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/firebaseAdmin'
+import { getAuthenticatedUser } from '@/lib/serverAuth'
+import { isOwnerEmail } from '@/lib/auth-access'
+import { checkApiRateLimit, getClientIp } from '@/lib/otpRateLimit'
+import { logger } from '@/lib/logger'
 import { formatInTimeZone } from 'date-fns-tz'
 
 function monthKey(now = new Date()) {
@@ -72,15 +76,6 @@ async function calculateRealTimeUsage(userId?: string | null) {
       fileDetails.push(fileInfo)
     })
 
-    console.log('🔥 Real-time calculation detailed:', {
-      totalFiles: filesSnapshot.docs.length,
-      validFiles,
-      invalidFiles,
-      usedPhysicalBytes,
-      usedPhysicalMB: Math.round(usedPhysicalBytes / (1024 * 1024)),
-      calculationTimestamp: new Date().toISOString()
-    })
-
     // Enhanced validation: throw error if no valid data found but files exist
     if (filesSnapshot.docs.length > 0 && usedPhysicalBytes === 0) {
       console.error('🚨 Data integrity issue detected:', {
@@ -129,16 +124,31 @@ async function getUsageFromSnapshot(monthKey: string) {
 
 export async function GET(req: NextRequest) {
   try {
+    const user = await getAuthenticatedUser(req)
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const limit = checkApiRateLimit('quota:read', `${getClientIp(req)}:${user.uid}`, 60, 60_000)
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
+      )
+    }
+
     const { searchParams } = new URL(req.url)
     const projectId = searchParams.get('projectId') || 'default'
-    const userId = searchParams.get('userId') // Optional user filter
+    const requestedUserId = searchParams.get('userId') // Optional user filter
+    const userId = isOwnerEmail(user.email)
+      ? requestedUserId
+      : user.uid
     const useRealTime = searchParams.get('realtime') !== 'false' // Default to real-time
 
     // Check cache first
     const cacheKey = `${projectId}-${userId || 'global'}-${useRealTime}`
     const cached = quotaCache.get(cacheKey)
     if (cached && Date.now() < cached.expiry) {
-      console.log('📊 Returning cached quota data')
       return NextResponse.json(cached.data)
     }
 
@@ -165,12 +175,6 @@ export async function GET(req: NextRequest) {
         // Get deleted bytes from snapshot for billing accuracy
         const snapshotData = await getUsageFromSnapshot(key)
         deletedBytesAccrued = snapshotData.deletedBytesAccrued || 0
-
-        console.log('✅ Using real-time calculation successfully:', {
-          usedPhysicalBytes,
-          validFiles: realTimeData.validFiles,
-          invalidFiles: realTimeData.invalidFiles
-        })
       } catch (realTimeError) {
         console.error('⚠️ Real-time calculation failed, falling back to snapshot:', {
           error: realTimeError instanceof Error ? realTimeError.message : String(realTimeError),
@@ -227,36 +231,29 @@ export async function GET(req: NextRequest) {
       ...(process.env.NODE_ENV === 'development' && realTimeDetails ? { debug: realTimeDetails } : {})
     }
 
-    // Enhanced logging for debugging
-    console.log('📊 Quota calculation complete:', {
-      projectId,
-      calculationMethod,
-      usagePercentage,
-      usedMB: Math.round(usedBytes / (1024 * 1024)),
-      limitMB: Math.round(limitBytes / (1024 * 1024)),
-      timestamp: responseData.timestamp
-    })
-
-    // Cache the response
+    // Cache the response with a hard cap to prevent unbounded memory growth
     const currentTTL = useRealTime ? CACHE_TTL_REALTIME : CACHE_TTL_STANDARD
-    quotaCache.set(cacheKey, {
-      data: responseData,
-      expiry: Date.now() + currentTTL
-    })
-
-    // Clean old cache entries periodically
-    if (Math.random() < 0.1) { // 10% chance
-      const now = Date.now()
-      for (const [key, value] of quotaCache.entries()) {
+    const now = Date.now()
+    if (quotaCache.size >= 100) {
+      for (const [entryKey, value] of quotaCache.entries()) {
         if (now >= value.expiry) {
-          quotaCache.delete(key)
+          quotaCache.delete(entryKey)
         }
       }
+      if (quotaCache.size >= 100) {
+        quotaCache.clear()
+      }
     }
+    quotaCache.set(cacheKey, {
+      data: responseData,
+      expiry: now + currentTTL
+    })
 
     return NextResponse.json(responseData)
   } catch (error) {
-    console.error('Error getting quota information:', error)
+    logger.server('error', 'api.quota_get_failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    })
     return NextResponse.json(
       { error: 'Failed to get quota information', timestamp: new Date().toISOString() },
       { status: 500 }

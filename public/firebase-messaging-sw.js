@@ -13,12 +13,16 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-    console.log('[firebase-messaging-sw.js] Received background message ', payload);
-    const notificationTitle = payload.notification.title;
+    const title = payload?.notification?.title;
+    const body = payload?.notification?.body;
+    if (!title && !body) return;
+    const notificationTitle = title || 'Gaurav Personal Drive';
     const notificationOptions = {
-        body: payload.notification.body,
+        body: body || '',
         icon: '/icon-192x192.png'
     };
 
-    self.registration.showNotification(notificationTitle, notificationOptions);
+    if (self.registration && typeof self.registration.showNotification === 'function') {
+        return self.registration.showNotification(notificationTitle, notificationOptions);
+    }
 });
